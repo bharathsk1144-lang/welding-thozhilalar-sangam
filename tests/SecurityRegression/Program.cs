@@ -118,6 +118,9 @@ try
     var indexes = await (await users.Indexes.ListAsync()).ToListAsync();
     Check(indexes.Any(i => i["name"] == MobileIndexMigration.IndexName && i["unique"].AsBoolean &&
         !i.Contains("partialFilterExpression") && !i.Contains("sparse")), "full canonical MongoDB unique index exists");
+    Check(new District { Name = "Sivaganga" }.DisplayName == "Sivagangai" &&
+        DistrictMemberCode.TryGet("Sivaganga", out var sivagangaiCode) && sivagangaiCode == "SVG",
+        "Sivagangai display label preserves stored district identity and member code");
 
     // Diagnostic fixture with canonical collisions. The migration must fail without modifying it.
     var diagnosticUsers = mongo.GetDatabase(dbName).GetCollection<UserRegistration>("DiagnosticUsers");
@@ -794,7 +797,7 @@ try
     if (args.Contains("--admin-edit-browser"))
     {
         var browserPending = await userService.CreateAsync(new UserRegistration {
-            PhoneNumber = "9888888821", District = "Chennai", Name = "Browser Pending Synthetic Member", ConsentAccepted = true
+            PhoneNumber = "9888888821", District = "Chennai", Name = "Browser Pending Synthetic Member", ProfilePhotoPath = newAccount.ProfilePhotoPath, ConsentAccepted = true
         });
         var browserRejected = await userService.CreateAsync(new UserRegistration {
             PhoneNumber = "9888888822", District = "Chennai", Name = "Browser Rejected Synthetic Member", ConsentAccepted = true

@@ -11,6 +11,15 @@ import { clearRegistrationDraft, readRegistrationDraft, saveRegistrationDraft } 
 import { inspectImage } from '../api/imageSuitability.js';
 import PhotoCropper from '../components/PhotoCropper.jsx';
 import { validAadhaarNumber, AADHAAR_HINT } from '../api/aadhaarNumber.js';
+import { districtLabel } from '../api/districtLabel.js';
+
+function inspectWithDeadline(file) {
+  let timer;
+  return Promise.race([
+    inspectImage(file, 'passport'),
+    new Promise((resolve) => { timer = setTimeout(() => resolve({ error: 'Photo checking took too long. Choose a JPG, PNG, or WEBP photo and try again.' }), 20000); })
+  ]).finally(() => clearTimeout(timer));
+}
 
 const emptyForm = {
   name: '',
@@ -178,7 +187,7 @@ export default function RegistrationPage() {
     setImageWarnings((current) => ({ ...current, [name]: 'Checking image locally…' }));
     setError('');
     let result;
-    try { result = await inspectImage(file, 'passport'); }
+    try { result = await inspectWithDeadline(file); }
     catch { result = { error: 'This image could not be checked. Choose another image.' }; }
     if (imageSelection.current[name] !== selection) return;
     setImageWarnings((current) => ({ ...current, [name]: result.error || result.warning || '' }));
@@ -239,24 +248,22 @@ export default function RegistrationPage() {
       return;
     }
     submitting.current = true;
-    for (const [name, kind] of [['profilePhoto', 'passport']]) {
-      let result;
-      try { result = await inspectImage(form[name], kind); }
-      catch { result = { error: 'This image could not be checked. Choose another image.' }; }
-      if (result.error) { setError(result.error); submitting.current = false; return; }
-    }
-
-    const formData = new FormData();
-    if (registrationOtpRequired) formData.append('verificationToken', verificationToken);
-    formData.append('username', identity.phoneNumber.trim());
-    formData.append('phoneNumber', identity.phoneNumber.trim());
-    formData.append('password', identity.password);
-    Object.entries(form).forEach(([key, value]) => {
-      if (value !== null) formData.append(key, key === 'name' ? identity.name : key === 'dateOfBirth' ? isoDob : value);
-    });
-
     setLoading(true);
     try {
+      let imageResult;
+      try { imageResult = await inspectWithDeadline(form.profilePhoto); }
+      catch { imageResult = { error: 'This image could not be checked. Choose another image.' }; }
+      if (imageResult.error) { setError(imageResult.error); return; }
+
+      const formData = new FormData();
+      if (registrationOtpRequired) formData.append('verificationToken', verificationToken);
+      formData.append('username', identity.phoneNumber.trim());
+      formData.append('phoneNumber', identity.phoneNumber.trim());
+      formData.append('password', identity.password);
+      Object.entries(form).forEach(([key, value]) => {
+        if (value !== null) formData.append(key, key === 'name' ? identity.name : key === 'dateOfBirth' ? isoDob : value);
+      });
+
       const result = await api.registerUser(formData);
       clearRegistrationDraft();
       setForm((current) => ({ ...current, aadhaarNumber: '' }));
@@ -499,7 +506,7 @@ export default function RegistrationPage() {
                       <option value="">Select district</option>
                       {districts.map((district) => (
                         <option key={district.id} value={district.name}>
-                          {district.name}
+                          {districtLabel(district.name)}
                         </option>
                       ))}
                     </select>
@@ -514,7 +521,7 @@ export default function RegistrationPage() {
                     <small>Join your district group before submitting the registration.</small>
                   </div>
                   <a href={selectedDistrict.whatsAppGroupLink} target="_blank" rel="noreferrer">
-                    Join {selectedDistrict.name} group
+                    Join {districtLabel(selectedDistrict.name)} group
                   </a>
                   <label className="check-row">
                     <input

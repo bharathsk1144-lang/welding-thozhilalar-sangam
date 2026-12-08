@@ -53,6 +53,7 @@ public sealed record UserListItemDto(
 {
     public string Posting { get; set; } = "MEMBER";
     public string ApprovalStatus { get; set; } = "Pending";
+    public string? ProfilePhotoPath { get; set; }
     public string DisplayMemberId { get; set; } = MemberId;
     public string? MemberIdDisplayWarning { get; set; }
 }

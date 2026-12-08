@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import AppShell from '../components/AppShell.jsx';
 import { api, downloadPrivateDocument } from '../api/client.js';
+import { districtLabel } from '../api/districtLabel.js';
 
 export default function AdminPaymentsPage() {
   const [payments, setPayments] = useState([]);
@@ -60,7 +61,7 @@ export default function AdminPaymentsPage() {
               <article className="payment-review-card" key={payment.id}>
                 <div>
                   <strong>{payment.name}</strong>
-                  <small>{payment.district} · {payment.phoneNumber}</small>
+                  <small>{districtLabel(payment.district)} · {payment.phoneNumber}</small>
                 </div>
                 <div>
                   <span>UTR / Transaction ID</span>

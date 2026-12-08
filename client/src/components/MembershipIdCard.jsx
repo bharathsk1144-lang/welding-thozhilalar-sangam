@@ -5,6 +5,7 @@ import OrganizationContactIcon from './OrganizationContactIcon.jsx';
 import { branding, officeBearers, organizationContactRows } from '../config/branding.js';
 import { memberIdDisplay, memberIdFilePart } from '../api/memberId.js';
 import WebsiteQr from './WebsiteQr.jsx';
+import { districtLabel } from '../api/districtLabel.js';
 
 const text = (value, missing = 'Not recorded') => String(value ?? '').trim() || missing;
 function date(value) {
@@ -43,7 +44,7 @@ const MembershipIdCard = forwardRef(function MembershipIdCard({ card = {} }, ref
         <dl className="pass-front-fields">
           <Field label="பெயர் / Name" value={card.name} className="pass-name" />
           <Field label="POSTING" value={card.posting || 'MEMBER'} />
-          <Field label="மாவட்டம் / District" value={card.district} />
+          <Field label="மாவட்டம் / District" value={districtLabel(card.district)} />
           <Field label="உறுப்பினர் எண் / Member ID" value={text(displayId, 'Awaiting assignment')} className="pass-id" />
         </dl>
         <p className="pass-member-status">{text(card.status, 'Member')}{card.verificationStatus && <> · {card.verificationStatus}</>}</p>

@@ -10,6 +10,8 @@ public sealed class District
     public string? Id { get; set; }
 
     public string Name { get; set; } = string.Empty;
+    [BsonIgnore]
+    public string DisplayName => Name.Equals("Sivaganga", StringComparison.OrdinalIgnoreCase) ? "Sivagangai" : Name;
     public string WhatsAppGroupLink { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

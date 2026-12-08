@@ -54,10 +54,14 @@ export async function downloadPrivateDocument(path) {
 async function request(path, options = {}) {
   const url = `${API_BASE_URL}${path}`;
   let response;
+  const registration = path === '/users/register';
+  const controller = registration ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 45000) : null;
 
   try {
     response = await fetch(url, {
       ...options,
+      ...(controller ? { signal: controller.signal } : {}),
       headers: {
         ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
         ...authHeaders(),
@@ -65,14 +69,31 @@ async function request(path, options = {}) {
       }
     });
   } catch (err) {
-    throw new Error(`Server is not running. Please start backend and try again. (${url})`);
+    if (timer) clearTimeout(timer);
+    if (registration) {
+      console.warn('Registration transport failed', { reason: controller.signal.aborted ? 'timeout' : 'network' });
+      throw new Error('Registration status is uncertain. Check your mobile number on the login page before submitting again. If no account exists, retry when your connection is stable.');
+    }
+    throw new Error(`Server is unavailable. Please try again. (${url})`);
   }
 
   const contentType = response.headers.get('content-type') || '';
-  const data = contentType.includes('application/json') ? await response.json() : null;
+  let data;
+  try { data = contentType.includes('application/json') ? await response.json() : null; }
+  catch (err) {
+    if (registration) throw new Error('Registration status is uncertain. Check your mobile number on the login page before submitting again.');
+    throw err;
+  } finally { if (timer) clearTimeout(timer); }
 
   if (!response.ok) {
-    const error = new Error(data?.message || `API request failed for ${url}. Please try again.`);
+    if (registration) console.warn('Registration rejected', { status: response.status, code: data?.code || 'http_error' });
+    const fallback = registration
+      ? response.status === 413 ? 'Photo or form upload is too large. Choose a photo under 3 MB and try again.'
+        : response.status === 429 ? 'Too many attempts. Wait a minute before trying again.'
+          : response.status >= 500 ? 'Registration service is unavailable. Check login before trying again.'
+            : 'Please review your registration details and try again.'
+      : `API request failed for ${url}. Please try again.`;
+    const error = new Error(data?.message || fallback);
     error.status = response.status;
     error.code = data?.code;
     throw error;

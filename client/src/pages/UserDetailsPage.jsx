@@ -9,6 +9,7 @@ import { normalizeMobile, MOBILE_PATTERN } from '../api/mobile.js';
 import PhotoCropper from '../components/PhotoCropper.jsx';
 import { inspectImage } from '../api/imageSuitability.js';
 import { isoToDob } from '../api/dob.js';
+import { districtLabel } from '../api/districtLabel.js';
 
 const editableFields = ['name', 'phoneNumber', 'location', 'posting', 'dateOfBirth', 'bloodGroup', 'fatherName', 'permanentAddress', 'pincode', 'district'];
 const editValues = (member) => Object.fromEntries(editableFields.map((field) => [field,
@@ -203,7 +204,7 @@ export default function UserDetailsPage() {
                 <p className="eyebrow">Member details</p>
                 <h1>{user.name}</h1>
               </div>
-              <span className="district-pill">{user.district}</span>
+              <span className="district-pill">{districtLabel(user.district)}</span>
             </div>
 
             {editing && form && (
@@ -220,7 +221,7 @@ export default function UserDetailsPage() {
                   <label><span>Father Name</span><input required maxLength={100} name="fatherName" value={form.fatherName} onChange={(event) => setForm({ ...form, fatherName: event.target.value })} /></label>
                   <label className="wide"><span>Permanent Address</span><textarea required maxLength={500} name="permanentAddress" value={form.permanentAddress} onChange={(event) => setForm({ ...form, permanentAddress: event.target.value })} /></label>
                   <label><span>Pincode</span><input required name="pincode" inputMode="numeric" pattern="[0-9]{6}" value={form.pincode} onChange={(event) => setForm({ ...form, pincode: event.target.value })} /></label>
-                  <label><span>District</span><select required name="district" value={form.district} onChange={(event) => setForm({ ...form, district: event.target.value })}><option value="">Select district</option>{districts.map((district) => <option key={district.id} value={district.name}>{district.name}</option>)}</select></label>
+                  <label><span>District</span><select required name="district" value={form.district} onChange={(event) => setForm({ ...form, district: event.target.value })}><option value="">Select district</option>{districts.map((district) => <option key={district.id} value={district.name}>{districtLabel(district.name)}</option>)}</select></label>
                 </div>
                 <div className="detail-actions"><button className="primary" disabled={saving}>{saving ? 'Saving...' : 'Save Changes'}</button><button type="button" className="secondary" disabled={saving} onClick={() => { setEditing(false); setForm(null); setError(''); }}>Cancel</button></div>
               </form>

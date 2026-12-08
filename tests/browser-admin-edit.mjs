@@ -84,10 +84,16 @@ try {
   await until(() => evaluate('document.readyState === "complete"'), 'frontend load');
   await evaluate(`localStorage.setItem('adminToken', ${JSON.stringify(fixture.adminToken)})`);
   await command('Page.navigate', { url: `${origin}/admin/dashboard` });
-  const pendingRow = (id) => `#pending-approvals tr[data-member-record-id="${id}"]`;
+  const pendingRow = (id) => `#pending-approvals [data-member-record-id="${id}"]`;
   await until(() => evaluate(`document.querySelector(${JSON.stringify(pendingRow(fixture.pendingId))}) !== null`), 'pending registration notification');
   const initialPendingCount = await evaluate("Number(document.querySelector('[aria-label$=\"pending registrations\"] strong')?.textContent)");
   assert.ok(initialPendingCount >= 3);
+  await until(() => evaluate(`document.querySelector(${JSON.stringify(pendingRow(fixture.pendingId))})?.querySelector('img.pending-avatar')?.complete`), 'protected pending photo');
+  assert.ok(await evaluate(`document.querySelector(${JSON.stringify(pendingRow(fixture.pendingId))})?.querySelector('img.pending-avatar')?.naturalWidth > 0`));
+  assert.ok(await evaluate(`document.querySelector(${JSON.stringify(pendingRow(fixture.pendingId))})?.textContent.includes('9888888821')`));
+  await command('Emulation.setDeviceMetricsOverride', { width: 375, height: 740, deviceScaleFactor: 1, mobile: true });
+  assert.ok(await evaluate(`document.querySelector(${JSON.stringify(pendingRow(fixture.pendingId))}).getBoundingClientRect().right <= innerWidth`));
+  await command('Emulation.clearDeviceMetricsOverride');
   assert.equal(await evaluate(`document.querySelector(${JSON.stringify(pendingRow(fixture.pendingId))}).querySelector('a')`), null, 'notification opens preview without View navigation');
   await evaluate(`document.querySelector(${JSON.stringify(pendingRow(fixture.pendingId))}).querySelector('button').click()`);
   await until(() => evaluate("document.querySelector('.quick-card-dialog .member-pass--back') !== null"), 'pending quick preview');
@@ -207,7 +213,16 @@ try {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, 'Quick preview updated synthetic address');
     field.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await evaluate("document.querySelector('.registration-form').requestSubmit()");
-  await until(() => evaluate("document.querySelector('.quick-card-dialog .pass-address dd')?.textContent === 'Quick preview updated synthetic address'"), 'Edit returns to refreshed quick preview');
+  await until(async () => {
+    const saved = await evaluate("document.querySelector('.quick-card-dialog .pass-address dd')?.textContent === 'Quick preview updated synthetic address'");
+    if (saved) return true;
+    const failure = await evaluate("document.querySelector('.notice.error')?.textContent");
+    if (failure) throw new Error(failure);
+    return false;
+  }, 'Edit returns to refreshed quick preview').catch(async (error) => {
+    const state = await evaluate("({ path: location.pathname, error: document.querySelector('.notice.error')?.textContent, address: document.querySelector('.quick-card-dialog .pass-address dd')?.textContent, form: !!document.querySelector('.registration-form') })");
+    throw new Error(`${error.message}; browser state: ${JSON.stringify(state)}`);
+  });
   assert.equal(await evaluate(`document.querySelector(${JSON.stringify(memberLink)}).closest('tr').querySelector('td').textContent`), 'Browser Edited Synthetic Member');
   await evaluate("[...document.querySelectorAll('.quick-card-actions button')].find(button => button.textContent.trim() === 'Close').click()");
   console.log('PASS quick preview Edit returns to refreshed card and User List');

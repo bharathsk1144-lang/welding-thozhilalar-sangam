@@ -1,4 +1,5 @@
 using MongoDB.Driver;
+using WeldingThozhilalarSangam.Api.Data;
 using WeldingThozhilalarSangam.Api.Services;
 
 namespace WeldingThozhilalarSangam.Api.Middleware;
@@ -49,8 +50,8 @@ public sealed class ErrorHandlingMiddleware
         }
         catch (MongoWriteException ex) when (ex.WriteError?.Code == 11000)
         {
-            var message = ex.WriteError.Message.Contains("ux_users_phone_number", StringComparison.OrdinalIgnoreCase)
-                ? "A user with this phone number already exists."
+            var message = ex.WriteError.Message.Contains("ux_users_phone_number", StringComparison.OrdinalIgnoreCase) || ex.WriteError.Message.Contains(MobileIndexMigration.IndexName, StringComparison.OrdinalIgnoreCase)
+                ? MobileNumber.DuplicateMessage
                 : "A record with this value already exists.";
 
             await WriteErrorAsync(context, StatusCodes.Status409Conflict, message);

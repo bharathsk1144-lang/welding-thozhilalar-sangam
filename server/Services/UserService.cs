@@ -432,7 +432,7 @@ public sealed class UserService
             .SortByDescending(u => u.CreatedAt).ToListAsync();
         return await PresentManyAsync(users.Select(u => new UserListItemDto(u.Id ?? "", u.Name, u.Username,
             u.PhoneNumber, u.District, u.MemberId, u.CreatedAt, GetIdCardStatus(u)) {
-                Posting = PostingPolicy.Display(u.Posting), ApprovalStatus = GetApprovalStatus(u)
+                Posting = PostingPolicy.Display(u.Posting), ApprovalStatus = GetApprovalStatus(u), ProfilePhotoPath = u.ProfilePhotoPath
             }).ToList());
     }
 

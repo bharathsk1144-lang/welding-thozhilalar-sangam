@@ -4,12 +4,17 @@ import AppShell from '../components/AppShell.jsx';
 import MembershipIdCard from '../components/MembershipIdCard.jsx';
 import { api } from '../api/client.js';
 import { memberIdDisplay } from '../api/memberId.js';
+import ProtectedImage from '../components/ProtectedImage.jsx';
+import { districtLabel } from '../api/districtLabel.js';
 
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const previewRequest = useRef(0);
   const closeButton = useRef(null);
+  const decisionLocks = useRef(new Set());
+  const [busyDecisions, setBusyDecisions] = useState([]);
+  const [pendingLoading, setPendingLoading] = useState(true);
   const [preview, setPreview] = useState(null);
   const [dashboard, setDashboard] = useState({ totalUsers: 0, paymentPendingUsers: 0, pendingApprovalCount: 0, districtCounts: [] });
   const [pendingApprovals, setPendingApprovals] = useState([]);
@@ -28,6 +33,8 @@ export default function AdminDashboardPage() {
   );
 
   async function loadData(filter = districtFilter) {
+    setPendingLoading(true);
+    try {
     const [dashboardResult, districtsResult, usersResult, pendingResult] = await Promise.all([
       api.dashboard(),
       api.getDistricts(),
@@ -38,17 +45,25 @@ export default function AdminDashboardPage() {
     setDistricts(districtsResult);
     setUsers(usersResult);
     setPendingApprovals(pendingResult);
+    } finally { setPendingLoading(false); }
   }
 
   async function decideApproval(id, decision) {
+    if (decisionLocks.current.has(id)) return;
     setError(''); setMessage('');
     const note = decision === 'Correction requested' ? window.prompt('What should the member correct?', 'Please provide clearer documents.') : '';
     if (note === null) return;
+    if (decision !== 'Correction requested' && !window.confirm(`${decision === 'Approved' ? 'Accept' : 'Reject'} this registration?`)) return;
+    decisionLocks.current.add(id);
+    setBusyDecisions((current) => [...current, id]);
     try {
       await api.decideMemberApproval(id, decision, note);
+      setPendingApprovals((current) => current.filter((member) => member.id !== id));
+      setDashboard((current) => ({ ...current, pendingApprovalCount: Math.max(0, current.pendingApprovalCount - 1) }));
       await loadData();
       setMessage(`Member approval status: ${decision}.`);
     } catch (err) { setError(err.message); }
+    finally { decisionLocks.current.delete(id); setBusyDecisions((current) => current.filter((value) => value !== id)); }
   }
 
   function openPreview(id) {
@@ -67,10 +82,11 @@ export default function AdminDashboardPage() {
   }
 
   async function decidePreview(decision) {
-    if (!preview?.card || preview.busy || (decision === 'Approved' && preview.card.isApproved)) return;
+    if (!preview?.card || preview.busy || decisionLocks.current.has(preview.id) || (decision === 'Approved' && preview.card.isApproved)) return;
     const id = preview.id;
     const note = decision === 'Correction requested' ? window.prompt('What should the member correct?', 'Please provide the corrected details or passport photo.') : '';
     if (note === null) return;
+    decisionLocks.current.add(id);
     setPreview((current) => ({ ...current, busy: true, error: '' }));
     try {
       await api.decideMemberApproval(id, decision, note);
@@ -80,6 +96,8 @@ export default function AdminDashboardPage() {
       setMessage(`Member approval status: ${decision}. The ID card preview and user list are updated.`);
     } catch (err) {
       setPreview((current) => current?.id === id ? { ...current, busy: false, error: err.message } : current);
+    } finally {
+      decisionLocks.current.delete(id);
     }
   }
 
@@ -212,11 +230,11 @@ export default function AdminDashboardPage() {
           <div className="stat-card">
             <span>Visible Users</span>
             <strong>{users.length}</strong>
-            <small>{districtFilter || 'All districts'}</small>
+            <small>{districtLabel(districtFilter) || 'All districts'}</small>
           </div>
           {dashboard.districtCounts.slice(0, 5).map((item) => (
             <div className="stat-card" key={item.district}>
-              <span>{item.district}</span>
+              <span>{districtLabel(item.district)}</span>
               <strong>{item.count}</strong>
               <small>Registered members</small>
             </div>
@@ -225,10 +243,19 @@ export default function AdminDashboardPage() {
 
         <section className="panel data-panel" id="pending-approvals">
           <div className="section-title"><div><p className="eyebrow">Admin notification</p><h2>Pending Registrations ({dashboard.pendingApprovalCount || 0})</h2></div></div>
-          <div className="table-wrap"><table><thead><tr><th>Name</th><th>District</th><th>Submitted</th><th>Status</th><th>Actions</th></tr></thead><tbody>
-            {pendingApprovals.map((member) => <tr key={member.id} data-member-record-id={member.id}><td>{member.name}</td><td>{member.district}</td><td>{new Date(member.createdAt).toLocaleDateString()}</td><td>{member.approvalStatus}</td><td><button type="button" onClick={() => openPreview(member.id)}>Preview ID Card</button>{' '}<button type="button" onClick={() => decideApproval(member.id, 'Approved')}>Approve</button>{' '}<button type="button" onClick={() => decideApproval(member.id, 'Rejected')}>Reject</button>{' '}<button type="button" onClick={() => decideApproval(member.id, 'Correction requested')}>Request correction</button></td></tr>)}
-            {pendingApprovals.length === 0 && <tr><td colSpan="5" className="empty">No pending registrations.</td></tr>}
-          </tbody></table></div>
+          {pendingLoading && <p role="status">Refreshing pending registrations…</p>}
+          <div className="pending-list" aria-label="Pending registrations">
+            {pendingApprovals.map((member) => <article className="pending-row" key={member.id} data-member-record-id={member.id}>
+              <ProtectedImage path={member.profilePhotoPath} ownerId={member.id} adminOnly alt={`${member.name} passport photo`} className="pending-avatar" />
+              <strong className="pending-name">{member.name}</strong>
+              <span className="pending-phone">{member.phoneNumber}</span>
+              <button type="button" className="secondary" onClick={() => openPreview(member.id)}>Preview ID Card</button>
+              <button type="button" className="primary" disabled={busyDecisions.includes(member.id)} onClick={() => decideApproval(member.id, 'Approved')}>Accept</button>
+              <button type="button" className="secondary" disabled={busyDecisions.includes(member.id)} onClick={() => decideApproval(member.id, 'Rejected')}>Reject</button>
+              <button type="button" className="secondary" disabled={busyDecisions.includes(member.id)} onClick={() => decideApproval(member.id, 'Correction requested')}>Request Correction</button>
+            </article>)}
+            {!pendingLoading && pendingApprovals.length === 0 && <p className="empty">No pending registrations.</p>}
+          </div>
         </section>
 
         <section className="panel data-panel">
@@ -242,7 +269,7 @@ export default function AdminDashboardPage() {
                 <option value="">All districts</option>
                 {districts.map((district) => (
                   <option key={district.id} value={district.name}>
-                    {district.name}
+                    {districtLabel(district.name)}
                   </option>
                 ))}
               </select>
@@ -270,7 +297,7 @@ export default function AdminDashboardPage() {
                   <tr key={user.id}>
                     <td>{user.name}</td>
                     <td>{user.phoneNumber}</td>
-                    <td>{user.district}</td>
+                    <td>{districtLabel(user.district)}</td>
                     <td>{user.posting || 'MEMBER'}</td>
                     <td>{memberIdDisplay(user) || '-'}{user.memberIdDisplayWarning && <small role="status">{user.memberIdDisplayWarning}</small>}</td>
                     <td>{new Date(user.createdAt).toLocaleDateString()}</td>
@@ -335,7 +362,7 @@ export default function AdminDashboardPage() {
           <div className="district-list">
             {districts.map((district) => (
               <div className="district-row" key={district.id}>
-                <span>{district.name}</span>
+                <span>{districtLabel(district.name)}</span>
                 <span>{countMap[district.name] || 0} users</span>
                 <input
                   value={district.whatsAppGroupLink}

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import AppShell from '../components/AppShell.jsx';
 import { api } from '../api/client.js';
 import { memberIdDisplay } from '../api/memberId.js';
+import { districtLabel } from '../api/districtLabel.js';
 
 export default function VerifyMemberPage() {
   const [memberId, setMemberId] = useState('');
@@ -69,7 +70,7 @@ export default function VerifyMemberPage() {
               <div className="verification-grid">
                 <VerificationField label="Member ID" value={memberIdDisplay(result)} />
                 {memberIdDisplay(result) !== result.memberId && <VerificationField label="Original printed Member ID" value={result.memberId} />}
-                <VerificationField label="District" value={result.district} />
+                <VerificationField label="District" value={districtLabel(result.district)} />
                 <VerificationField label="Status" value={result.status || 'Active Member'} />
                 <VerificationField label="Verification" value={result.verificationStatus || 'Verified'} />
                 <VerificationField label="Validity" value={result.validity} />

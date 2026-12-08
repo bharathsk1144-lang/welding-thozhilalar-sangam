@@ -1695,3 +1695,22 @@ figcaption {
     box-shadow: none;
   }
 }
+.pending-list { display: grid; gap: .55rem; }
+.pending-row { display: grid; grid-template-columns: 48px minmax(120px,1.4fr) minmax(115px,1fr) repeat(4,max-content); align-items: center; gap: .65rem; padding: .7rem; border: 1px solid #e7cc32; border-radius: 14px; background: #fff9cc; }
+.pending-row .pending-avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; overflow: hidden; background: #f0dfa0; }
+.pending-row .image-placeholder { font-size: 0; }
+.pending-row .image-placeholder::after { content: '👤'; font-size: 22px; display: grid; place-items: center; height: 100%; }
+.pending-name, .pending-phone { min-width: 0; overflow-wrap: anywhere; }
+.pending-row button { white-space: nowrap; }
+@media (max-width: 1100px) {
+  .pending-row { grid-template-columns: 48px minmax(0,1fr) minmax(0,1fr); }
+  .pending-row button { white-space: normal; min-width: 0; }
+}
+@media (max-width: 560px) {
+  .pending-row { grid-template-columns: 44px minmax(0,1fr) minmax(0,1fr); gap: .5rem; }
+  .pending-row .pending-avatar { grid-row: span 2; }
+  .pending-name { grid-column: 2 / -1; }
+  .pending-phone { grid-column: 2 / -1; }
+  .pending-row button { font-size: .8rem; padding: .5rem .3rem; }
+  .pending-row button:first-of-type { grid-column: 1 / -1; }
+}

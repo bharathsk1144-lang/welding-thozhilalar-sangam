@@ -4,7 +4,7 @@ namespace WeldingThozhilalarSangam.Api.Services;
 
 public static class MobileNumber
 {
-    public const string DuplicateMessage = "This mobile number is already registered. Please login to view or download your ID card.";
+    public const string DuplicateMessage = "இந்த மொபைல் எண் ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது. This mobile number is already registered. Please log in or use the correction process.";
     public const string InvalidMessage = "Enter a valid Indian mobile number (10 digits, optionally prefixed by +91 or 91).";
 
     public static bool TryNormalize(string? value, out string mobile)

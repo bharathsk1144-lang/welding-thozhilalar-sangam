@@ -1,5 +1,20 @@
 const TYPES = { 'image/jpeg': [0xff, 0xd8, 0xff], 'image/png': [0x89, 0x50, 0x4e, 0x47], 'image/webp': [0x52, 0x49, 0x46, 0x46] };
 
+async function decodeImage(file) {
+  if (typeof createImageBitmap === 'function') {
+    try { return await createImageBitmap(file); } catch { /* Safari may require an image element. */ }
+  }
+  const url = URL.createObjectURL(file);
+  const image = new Image();
+  try {
+    image.src = url;
+    if (image.decode) await image.decode();
+    else await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = reject; });
+    image.close = () => { image.src = ''; URL.revokeObjectURL(url); };
+    return image;
+  } catch (error) { URL.revokeObjectURL(url); throw error; }
+}
+
 async function facesIn(bitmap) {
   if (typeof window.FaceDetector === 'function') {
     const found = await new window.FaceDetector({ fastMode: false, maxDetectedFaces: 5 }).detect(bitmap);
@@ -46,9 +61,10 @@ export async function inspectImage(file, kind) {
   const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   if (!TYPES[file.type].every((byte, index) => bytes[index] === byte) || (file.type === 'image/webp' && String.fromCharCode(...bytes.slice(8, 12)) !== 'WEBP')) return { error: `${label} contents do not match its file type.` };
   let bitmap;
-  try { bitmap = await createImageBitmap(file); } catch { return { error: `${label} is damaged or unreadable.` }; }
+  try { bitmap = await decodeImage(file); } catch { return { error: `${label} is damaged or unreadable.` }; }
   try {
-    const { width, height } = bitmap;
+    const width = bitmap.naturalWidth || bitmap.width;
+    const height = bitmap.naturalHeight || bitmap.height;
     if (width < 320 || height < 240 || width > 10000 || height > 10000 || width * height > 40_000_000) return { error: `${label} dimensions are unsuitable.` };
     const ratio = width / height;
     const quality = sampleQuality(bitmap);
