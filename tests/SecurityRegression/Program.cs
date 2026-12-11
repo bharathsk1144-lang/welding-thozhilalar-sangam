@@ -528,8 +528,57 @@ try
     }
     Check(approvedCard["isApproved"]!.GetValue<bool>() && approvedCard["verificationStatus"]!.GetValue<string>() == "Verified",
         "admin approval alone enables VERIFIED badge");
+    var batchRoute = "/api/admin/districts/Chennai/approved-id-cards";
+    Check((await GetWithToken(batchRoute, null)).StatusCode == HttpStatusCode.Unauthorized &&
+        (await GetWithToken(batchRoute, memberToken)).StatusCode == HttpStatusCode.Forbidden,
+        "bulk card references require admin authorization");
+    Check((await GetWithToken("/api/admin/districts/Unknown/approved-id-cards", adminToken)).StatusCode == HttpStatusCode.BadRequest,
+        "bulk card export rejects unknown districts");
+    var batch = await Json(await GetWithToken(batchRoute, adminToken), HttpStatusCode.OK, "admin approved district cards");
+    var batchIds = batch["cards"]!.AsArray().Select(card => card!["id"]!.GetValue<string>()).ToArray();
+    Check(batch["count"]!.GetValue<int>() == batchIds.Length && batchIds.Contains(newId) &&
+        !batchIds.Contains(identityFixtures[6].Id!) &&
+        (await users.Find(u => batchIds.Contains(u.Id!)).ToListAsync()).All(u => u.District == "Chennai" && UserService.IsApproved(u) && !string.IsNullOrWhiteSpace(u.MemberId)),
+        "bulk card references include approved district cards only with issued IDs");
+    Check((await context.BulkIdCardDownloadAudits.Find(a => a.District == "Chennai").ToListAsync()).Any(a => a.ApprovedCount == batchIds.Length),
+        "bulk card request is audited without member documents");
+    var emptyBatch = await Json(await GetWithToken("/api/admin/districts/Coimbatore/approved-id-cards", adminToken), HttpStatusCode.OK,
+        "empty district bulk card list");
+    Check(emptyBatch["count"]!.GetValue<int>() == 0 && emptyBatch["cards"]!.AsArray().Count == 0,
+        "empty district returns no PDFs and no personal data");
     Check((await statisticsService.GetAsync(default)).TotalRegisteredMembers == beforeRegistrationStatistics.TotalRegisteredMembers + 1,
         "approved member enters verified public count");
+    var batchMember = Seed("9876543283", "WTS-ALR-0042");
+    batchMember.CanonicalMobile = batchMember.PhoneNumber;
+    batchMember.District = "Ariyalur";
+    batchMember.ProfilePhotoPath = newAccount.ProfilePhotoPath;
+    var pendingBatchMember = Seed("9876543284", "WTS-ALR-0043");
+    pendingBatchMember.CanonicalMobile = pendingBatchMember.PhoneNumber;
+    pendingBatchMember.District = "Ariyalur";
+    pendingBatchMember.VerificationStatus = "Pending";
+    var rejectedBatchMember = Seed("9876543285", "WTS-ALR-0044");
+    rejectedBatchMember.CanonicalMobile = rejectedBatchMember.PhoneNumber;
+    rejectedBatchMember.District = "Ariyalur";
+    rejectedBatchMember.VerificationStatus = "Rejected";
+    await users.InsertManyAsync([batchMember, pendingBatchMember, rejectedBatchMember]);
+    var eligibleBatch = await Json(await GetWithToken("/api/admin/districts/Ariyalur/approved-id-cards", adminToken), HttpStatusCode.OK,
+        "approved-only district batch");
+    Check(eligibleBatch["count"]!.GetValue<int>() == 1 && eligibleBatch["cards"]!.AsArray().Single()!["id"]!.GetValue<string>() == batchMember.Id,
+        "pending and rejected members are excluded from district ZIP eligibility");
+    var largeBatchMembers = Enumerable.Range(0, 50).Select(index =>
+    {
+        var member = Seed($"9891234{index:D3}", $"WTS-CBE-{index + 1000:D4}");
+        member.CanonicalMobile = member.PhoneNumber;
+        member.District = "Coimbatore";
+        member.ProfilePhotoPath = newAccount.ProfilePhotoPath;
+        return member;
+    }).ToArray();
+    await users.InsertManyAsync(largeBatchMembers);
+    var largeBatch = await Json(await GetWithToken("/api/admin/districts/Coimbatore/approved-id-cards", adminToken), HttpStatusCode.OK,
+        "50-card district reference batch");
+    Check(largeBatch["count"]!.GetValue<int>() == 50 && largeBatch["cards"]!.AsArray().Count == 50 &&
+        !largeBatch.ToJsonString().Contains("aadhaar", StringComparison.OrdinalIgnoreCase),
+        "large district batch returns only 50 approved card references without private documents");
     Check(approvedCard["expiresAt"]!.GetValue<DateTime>() == CardValidity.Expiry(newAccount.CreatedAt),
         "card expiry uses persisted registration date plus three calendar years");
     var approvedSnapshot = (await users.Find(u => u.Id == newId).SingleAsync()).ToJson();
@@ -609,6 +658,7 @@ try
             phone = "9876543230", password = "NewMember@123", otherId = legacy.Id, memberId = newAccount.MemberId, displayId,
             legacyId = legacy.MemberId, legacyDisplayId = officialIds ? existingView.DisplayMemberId : legacy.MemberId,
             adminToken, imagePath = uploadSnapshots.Keys.Last(), userId = newId, officialIds,
+            batchMemberId = batchMember.MemberId, batchDistrict = batchMember.District,
             officeAddress = "Synthetic test office, Test street\nTest district 600001",
             statisticsMemberCount = (await statisticsService.GetAsync(default)).TotalRegisteredMembers
         }));
@@ -696,6 +746,23 @@ try
         Check(unverifiedRegistration["mobileVerified"]!.GetValue<bool>() == false, "registration reports unverified mobile");
         var unverified = await users.Find(u => u.Id == unverifiedRegistration["userId"]!.GetValue<string>()).SingleAsync();
         Check(unverified.MobileVerified == false, "registration persists unverified mobile");
+        var optionalRegistration = await Json(await disabledHttp.PostAsync("/api/users/register", Registration("9876543282", aadhaarNumber: null)),
+            HttpStatusCode.OK, "registration without Aadhaar number");
+        var optionalMember = await users.Find(u => u.Id == optionalRegistration["userId"]!.GetValue<string>()).SingleAsync();
+        Check(optionalMember.AadhaarNumberCiphertext == "" && optionalMember.AadhaarReviewStatus == "Not Provided" && optionalMember.AadhaarPhotoPath == "",
+            "optional Aadhaar stores no ciphertext or photo");
+        var optionalAdminView = await Json(await GetWithToken($"/api/admin/users/{optionalMember.Id}", adminToken), HttpStatusCode.OK,
+            "admin views member without Aadhaar");
+        Check(optionalAdminView["aadhaarNumberMasked"]!.GetValue<string>() == "", "missing Aadhaar is represented safely in admin details");
+        using (var optionalApproval = new HttpRequestMessage(HttpMethod.Put, $"/api/admin/users/{optionalMember.Id}/approval")
+        {
+            Content = JsonContent.Create(new { approved = true }),
+            Headers = { Authorization = new AuthenticationHeaderValue("Bearer", adminToken) }
+        })
+            await Json(await disabledHttp.SendAsync(optionalApproval), HttpStatusCode.OK, "admin approves registration without Aadhaar");
+        Check((await users.Find(u => u.Id == optionalMember.Id).SingleAsync()).AadhaarNumberCiphertext == "" &&
+            UserService.IsApproved(await users.Find(u => u.Id == optionalMember.Id).SingleAsync()),
+            "optional Aadhaar remains absent after approval");
         await Json(await disabledHttp.PostAsync("/api/users/register", Registration("+919876543270")),
             HttpStatusCode.Conflict, "disabled OTP retains duplicate-mobile check");
         await Json(await disabledHttp.PostAsJsonAsync("/api/users/login", new { phone = "9876543270", password = "NewMember@123" }),
@@ -966,10 +1033,10 @@ try
         new Dictionary<string, string?>(settings) { ["Authentication:OtpEnabled"] = "false" }, captured))
     using (var invalidHttp = invalidApi.CreateClient())
     {
-        foreach (var invalidNumber in new string?[] { null, "", "2345678901", "2345678901245", "23456789012A", "234567890125" })
+        foreach (var invalidNumber in new string?[] { "2345678901", "2345678901245", "23456789012A", "234567890125" })
         {
             using var result = await invalidHttp.PostAsync("/api/users/register", Registration("9876543298", aadhaarNumber: invalidNumber));
-            Check(result.StatusCode == HttpStatusCode.BadRequest, "missing, malformed or checksum-invalid Aadhaar number rejected by API");
+            Check(result.StatusCode == HttpStatusCode.BadRequest, "malformed or checksum-invalid provided Aadhaar number rejected by API");
         }
         Check(!await users.Find(u => u.CanonicalMobile == "9876543298").AnyAsync(),
             "invalid Aadhaar numbers create no member or ID");

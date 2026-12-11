@@ -241,7 +241,7 @@ export default function RegistrationPage() {
       return;
     }
 
-    if (!validAadhaarNumber(form.aadhaarNumber)) { setError(AADHAAR_HINT); return; }
+    if (form.aadhaarNumber.trim() && !validAadhaarNumber(form.aadhaarNumber.trim())) { setError(AADHAAR_HINT); return; }
     const profileError = validateFile(form.profilePhoto, 3, 'Passport Size Photo');
     if (profileError) {
       setError(profileError);
@@ -539,8 +539,8 @@ export default function RegistrationPage() {
                 <div className="section-kicker">Documents</div>
                 <div className="form-grid two">
                   <label>
-                    <span>ஆதார் எண் / Aadhaar Number <strong className="required-star" aria-label="required">*</strong></span>
-                    <input required type="text" name="aadhaarNumber" inputMode="numeric" autoComplete="off" pattern="[2-9][0-9]{11}" maxLength={12} value={form.aadhaarNumber} onChange={updateForm} aria-describedby="aadhaar-number-hint" />
+                    <span>ஆதார் எண் / Aadhaar Number (Optional)</span>
+                    <input type="text" name="aadhaarNumber" inputMode="numeric" autoComplete="off" pattern="[2-9][0-9]{11}" maxLength={12} value={form.aadhaarNumber} onChange={updateForm} aria-describedby="aadhaar-number-hint" />
                     <small id="aadhaar-number-hint">{AADHAAR_HINT}</small>
                   </label>
                   <label>

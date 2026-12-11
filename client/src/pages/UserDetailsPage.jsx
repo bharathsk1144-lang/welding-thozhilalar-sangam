@@ -215,7 +215,7 @@ export default function UserDetailsPage() {
                   <label><span>Mobile Number</span><input required name="phoneNumber" inputMode="numeric" pattern={MOBILE_PATTERN} value={form.phoneNumber} onChange={(event) => setForm({ ...form, phoneNumber: event.target.value })} /></label>
                   <label><span>Location (legacy, optional)</span><input maxLength={150} name="location" value={form.location || ''} onChange={(event) => setForm({ ...form, location: event.target.value })} /></label>
                   <label><span>Posting / Responsibility</span><input required name="posting" maxLength={60} value={form.posting} onChange={(event) => setForm({ ...form, posting: event.target.value })} /></label>
-                  <label><span>Aadhaar Number (masked, read only)</span><input readOnly value={user.aadhaarNumberMasked || (user.aadhaarPhotoPath ? 'Legacy image on file' : 'Not recorded for this member')} autoComplete="off" /></label>
+                  <label><span>Aadhaar Number (masked, read only)</span><input readOnly value={user.aadhaarNumberMasked || (user.aadhaarPhotoPath ? 'Legacy image on file' : 'Not Provided')} autoComplete="off" /></label>
                   <label><span>Date of Birth</span><input required type="date" name="dateOfBirth" value={form.dateOfBirth} onChange={(event) => setForm({ ...form, dateOfBirth: event.target.value })} /></label>
                   <label><span>Blood Group</span><select required name="bloodGroup" value={form.bloodGroup} onChange={(event) => setForm({ ...form, bloodGroup: event.target.value })}><option value="">Select blood group</option>{['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((group) => <option key={group} value={group}>{group}</option>)}</select></label>
                   <label><span>Father Name</span><input required maxLength={100} name="fatherName" value={form.fatherName} onChange={(event) => setForm({ ...form, fatherName: event.target.value })} /></label>
@@ -239,7 +239,7 @@ export default function UserDetailsPage() {
               <Detail label="Status" value={user.status || 'Active Member'} />
               <Detail label="Posting / Responsibility" value={user.posting || 'MEMBER'} />
               <div className="aadhaar-reveal">
-                <Detail label={aadhaarNumber?.memberId === id ? 'Aadhaar Number (visible)' : 'Aadhaar Number (masked)'} value={(aadhaarNumber?.memberId === id ? aadhaarNumber.number : '') || user.aadhaarNumberMasked || (user.aadhaarPhotoPath ? 'Legacy image on file' : 'Not recorded for this member')} />
+                <Detail label={aadhaarNumber?.memberId === id ? 'Aadhaar Number (visible)' : 'Aadhaar Number (masked)'} value={(aadhaarNumber?.memberId === id ? aadhaarNumber.number : '') || user.aadhaarNumberMasked || (user.aadhaarPhotoPath ? 'Legacy image on file' : 'Not Provided')} />
                 {user.aadhaarNumberMasked && (aadhaarNumber?.memberId === id ?
                   <button type="button" onClick={() => setAadhaarNumber('')}>Hide Aadhaar Number</button> :
                   <form onSubmit={showAadhaar} autoComplete="off">

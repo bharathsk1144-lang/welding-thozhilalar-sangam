@@ -73,6 +73,23 @@ public sealed class AdminController : ControllerBase
         return Ok(await _userService.GetUsersAsync(district));
     }
 
+    [Authorize(Roles = "Admin")]
+    [HttpGet("districts/{district}/approved-id-cards")]
+    public async Task<IActionResult> ApprovedIdCards(string district, [FromServices] DistrictService districts)
+    {
+        var selected = await districts.GetByNameAsync(district.Trim());
+        if (selected is null) return BadRequest(new { message = "Select a valid district before downloading ID cards." });
+        var cards = await _userService.GetApprovedCardReferencesAsync(selected.Name);
+        await _mongo.BulkIdCardDownloadAudits.InsertOneAsync(new BulkIdCardDownloadAudit
+        {
+            AdminId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty,
+            District = selected.Name,
+            ApprovedCount = cards.Count
+        });
+        Response.Headers.CacheControl = "private, no-store";
+        return Ok(new { district = selected.Name, count = cards.Count, cards });
+    }
+
     [Authorize]
     [HttpGet("users/{id}")]
     public async Task<IActionResult> UserDetails(string id)

@@ -25,7 +25,11 @@ export default function AdminDashboardPage() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [selectedCardId, setSelectedCardId] = useState('');
+  const [bulkProgress, setBulkProgress] = useState(null);
+  const bulkController = useRef(null);
   const readyCards = users.filter((user) => user.idCardStatus === 'Ready').length;
+  const districtApproved = districtFilter ? users.filter((user) => user.idCardStatus === 'Ready' && user.memberId) : [];
 
   const countMap = useMemo(
     () => Object.fromEntries(dashboard.districtCounts.map((item) => [item.district, item.count])),
@@ -105,6 +109,8 @@ export default function AdminDashboardPage() {
     loadData().catch((err) => setError(err.message));
   }, []);
 
+  useEffect(() => () => bulkController.current?.abort(), []);
+
   useEffect(() => {
     if (location.state?.previewMemberId) {
       openPreview(location.state.previewMemberId);
@@ -125,11 +131,35 @@ export default function AdminDashboardPage() {
   async function handleFilterChange(event) {
     const value = event.target.value;
     setDistrictFilter(value);
+    setSelectedCardId('');
     setError('');
     try {
       setUsers(await api.adminUsers(value));
     } catch (err) {
       setError(err.message);
+    }
+  }
+
+  async function downloadDistrictCards() {
+    if (!districtFilter || bulkController.current) return;
+    const controller = new AbortController();
+    bulkController.current = controller;
+    setError(''); setMessage(''); setBulkProgress({ done: 0, total: districtApproved.length });
+    try {
+      const { buildDistrictCardZip } = await import('../api/bulkIdCards.js');
+      const result = await buildDistrictCardZip(districtFilter, (done, total) => setBulkProgress({ done, total }), controller.signal);
+      if (controller.signal.aborted) return;
+      const url = URL.createObjectURL(result.blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = `WTS-IDCARDS-${districtFilter.replace(/[^a-z0-9-]/gi, '_')}.zip`;
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setMessage(`${result.count} approved ID cards downloaded for ${districtLabel(districtFilter)}.`);
+    } catch (err) {
+      setError(err.name === 'AbortError' ? 'Bulk download cancelled.' : `Bulk download failed: ${err.message}`);
+    } finally {
+      bulkController.current = null;
+      setBulkProgress(null);
     }
   }
 
@@ -265,7 +295,7 @@ export default function AdminDashboardPage() {
               <h2>User List</h2>
             </div>
             <div className="table-actions">
-              <select value={districtFilter} onChange={handleFilterChange}>
+              <select aria-label="District filter" value={districtFilter} onChange={handleFilterChange} disabled={!!bulkProgress}>
                 <option value="">All districts</option>
                 {districts.map((district) => (
                   <option key={district.id} value={district.name}>
@@ -277,6 +307,17 @@ export default function AdminDashboardPage() {
                 {exporting ? 'Exporting...' : 'Export Users'}
               </button>
             </div>
+          </div>
+          <div className="district-card-downloads">
+            <div><strong>District ID Card downloads</strong><p>{districtFilter ? `${districtApproved.length} approved cards eligible in ${districtLabel(districtFilter)}` : 'Select a district to download approved ID cards.'}</p></div>
+            <select aria-label="Select approved member for single ID Card" value={selectedCardId} onChange={(event) => setSelectedCardId(event.target.value)} disabled={!districtFilter || !!bulkProgress}>
+              <option value="">Select approved member</option>
+              {districtApproved.map((user) => <option key={user.id} value={user.id}>{user.name} · {memberIdDisplay(user)}</option>)}
+            </select>
+            <button type="button" className="secondary" disabled={!selectedCardId || !!bulkProgress} onClick={() => navigate(`/id-card/${selectedCardId}`)}>Download Single ID Card</button>
+            <button type="button" className="primary" disabled={!districtFilter || !districtApproved.length || !!bulkProgress} onClick={downloadDistrictCards}>Download All ID Cards (ZIP)</button>
+            {bulkProgress && <><span role="status">Preparing {bulkProgress.done} of {bulkProgress.total} PDFs…</span><button type="button" className="secondary" onClick={() => bulkController.current?.abort()}>Cancel</button></>}
+            {districtFilter && !districtApproved.length && <p role="status">No approved ID cards are available in this district.</p>}
           </div>
           <div className="table-wrap">
             <table>

@@ -235,7 +235,7 @@ try {
             [0, '.pass-brand__names', 'Official names'], [0, '.pass-office p', 'Front office address'],
             [0, '.pass-office > span:last-child', 'Official office email'],
             [0, '.pass-signatures__president img', 'State President signature'],
-            [0, '.pass-signatures__secretary img', 'State Secretary signature'],
+            [0, '.pass-signatures__secretary img', 'State General Secretary signature'],
             [0, '.pass-signatures__treasurer img', 'State Treasurer signature'],
             [1, '.pass-address dd', 'Member house address'],
             [1, '.pass-organization-contact dl > div:nth-child(2) dd', 'Tamil Facebook name'],
@@ -286,7 +286,7 @@ try {
     assert.ok(await until(() => evaluate("[...document.querySelectorAll('.pass-signatures img')].length === 3 && [...document.querySelectorAll('.pass-signatures img')].every(img => img.complete && img.naturalWidth > 0)"), 'three authenticated officer signature images'));
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.pass-signatures > div')].map(node => [node.querySelector('strong').textContent, ...[...node.querySelectorAll('small')].map(x => x.textContent)])"), [
       ['A. முரளிதரன்', 'மாநில தலைவர்', 'State President'],
-      ['K. சங்கர்', 'மாநில செயலாளர்', 'State Secretary'],
+      ['K. சங்கர்', 'மாநில பொதுச் செயலாளர்', 'State General Secretary'],
       ['S. விக்னேஷ்', 'மாநில பொருளாளர்', 'State Treasurer']
     ]);
     assert.ok(await evaluate("!document.querySelector('.pass-president') && !document.querySelector('.membership-card').textContent.includes('President’s Home Address') && !document.querySelector('.membership-card').textContent.includes(\"President's Home Address\")"), 'President home address section is absent from both card sides');
@@ -405,8 +405,10 @@ try {
         const aadhaar = document.querySelector('input[name=aadhaarNumber]');
         return address?.closest('label')?.textContent.includes('முழு முகவரி மற்றும் அஞ்சல் குறியீடு / Full Address with Pincode') &&
           address.placeholder.includes('வீட்டு எண்') && pin?.required && pin.maxLength === 6 &&
-          aadhaar?.required && !document.querySelector('input[name=aadhaarPhoto], input[type=file][name*=aadhaar i]');
-      })()`), 'full address and required pincode/Aadhaar number without Aadhaar photo upload');
+          aadhaar && !aadhaar.required && aadhaar.closest('label')?.textContent.includes('Aadhaar Number (Optional)') &&
+          !aadhaar.closest('label')?.querySelector('.required-star') &&
+          !document.querySelector('input[name=aadhaarPhoto], input[type=file][name*=aadhaar i]');
+      })()`), 'full address, required pincode and optional Aadhaar number without photo upload');
       assert.ok(await evaluate("!document.querySelector('input[autocomplete=one-time-code]')"));
       assert.ok(await evaluate(`(() => {
         const box = document.querySelector('input[name="consentAccepted"]');

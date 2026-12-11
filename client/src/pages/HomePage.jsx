@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import AppShell from '../components/AppShell.jsx';
 import MembershipStatistics from '../components/MembershipStatistics.jsx';
+import LeadershipSection from '../components/LeadershipSection.jsx';
 import { branding } from '../config/branding.js';
 
 function Mark({ type = 'spark' }) {
@@ -25,6 +26,8 @@ export default function HomePage() {
       </section>
 
       <MembershipStatistics />
+
+      <LeadershipSection />
 
       <section className="home-about home-section" id="about">
         <div className="section-number" aria-hidden="true">01 / OUR SANGAM</div>

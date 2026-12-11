@@ -16,6 +16,7 @@
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.2.3",
     "@tesseract.js-data/eng": "^1.0.0",
+    "fflate": "^0.8.4",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "qrcode": "^1.5.4",

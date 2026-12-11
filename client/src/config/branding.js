@@ -2,13 +2,14 @@
 const approvedOfficeEmail = 'weldingthozhilargalsangam@gmail.com';
 
 export const officeBearers = Object.freeze([
-  Object.freeze({ officer: 'president', name: 'A. முரளிதரன்', roleTamil: 'மாநில தலைவர்', roleEnglish: 'State President' }),
-  Object.freeze({ officer: 'secretary', name: 'K. சங்கர்', roleTamil: 'மாநில செயலாளர்', roleEnglish: 'State Secretary' }),
-  Object.freeze({ officer: 'treasurer', name: 'S. விக்னேஷ்', roleTamil: 'மாநில பொருளாளர்', roleEnglish: 'State Treasurer' })
+  Object.freeze({ officer: 'president', name: 'A. முரளிதரன்', roleTamil: 'மாநில தலைவர்', roleEnglish: 'State President', photo: '/images/officers/state-president.png' }),
+  Object.freeze({ officer: 'secretary', name: 'K. சங்கர்', roleTamil: 'மாநில பொதுச் செயலாளர்', roleEnglish: 'State General Secretary', photo: '/images/officers/state-general-secretary.png' }),
+  Object.freeze({ officer: 'treasurer', name: 'S. விக்னேஷ்', roleTamil: 'மாநில பொருளாளர்', roleEnglish: 'State Treasurer', photo: '/images/officers/state-treasurer.png' })
 ]);
 
 export const createBranding = (env = {}) => Object.freeze({
   logo: '/wts-logo-client-transparent.png',
+  flag: '/images/wts-association-flag.png',
   nameTamil: 'வெல்டிங் தொழிலாளர்கள் சங்கம்',
   nameEnglish: 'Welding Thozhilalar Sangam',
   officeAddress: env.VITE_WTS_OFFICE_ADDRESS?.trim() || '146 C1, Velayudha Nagar, T. Palur Main Road\nJayankondam, Ariyalur District – 621802',

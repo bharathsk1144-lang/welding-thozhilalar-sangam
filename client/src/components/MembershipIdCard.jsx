@@ -103,7 +103,7 @@ async function ready(root) {
   if (badge && (!badge.complete || badge.naturalWidth === 0)) throw new Error('VERIFIED sticker is still loading. Please retry.');
 }
 
-export async function downloadIdCard(root, memberId) {
+async function renderCardCanvases(root) {
   if (!root) throw new Error('Card preview is not ready.');
   await ready(root);
   const { default: html2canvas } = await import('html2canvas');
@@ -121,17 +121,39 @@ export async function downloadIdCard(root, memberId) {
     sides.forEach((side) => { side.style.height = `${height}px`; });
     const canvases = [];
     for (const side of sides) canvases.push(await html2canvas(side, { backgroundColor: '#FFF8E5', scale: 2, useCORS: true, imageTimeout: 10000, logging: false }));
-    const safeId = memberIdFilePart(memberId);
-    const widthMm = 54;
-    const heightMm = widthMm * canvases[0].height / canvases[0].width;
+    return { canvases, cleanup: () => clone.remove() };
+  } catch (error) { clone.remove(); throw error; }
+}
+
+async function pdfFromCanvases(canvases) {
+  const { jsPDF } = await import('jspdf');
+  const widthMm = 54;
+  const heightMm = widthMm * canvases[0].height / canvases[0].width;
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [widthMm, heightMm], compress: true });
+  canvases.forEach((canvas, index) => {
+    if (index) pdf.addPage([widthMm, heightMm], 'portrait');
+    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, widthMm, heightMm, undefined, 'FAST');
+  });
+  return pdf.output('blob');
+}
+
+export async function createIdCardPdfBlob(root) {
+  const { canvases, cleanup } = await renderCardCanvases(root);
+  try { return await pdfFromCanvases(canvases); }
+  finally { cleanup(); }
+}
+
+export async function downloadIdCard(root, memberId) {
+  const { canvases, cleanup } = await renderCardCanvases(root);
+  const safeId = memberIdFilePart(memberId);
+  try {
     try {
-      const { jsPDF } = await import('jspdf');
-      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [widthMm, heightMm], compress: true });
-      canvases.forEach((canvas, index) => {
-        if (index) pdf.addPage([widthMm, heightMm], 'portrait');
-        pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, widthMm, heightMm, undefined, 'FAST');
-      });
-      pdf.save(`WTS-IDCARD-${safeId}.pdf`);
+      const blob = await pdfFromCanvases(canvases);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = `WTS-IDCARD-${safeId}.pdf`;
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       return { type: 'pdf' };
     } catch {
       const combined = document.createElement('canvas');
@@ -145,7 +167,7 @@ export async function downloadIdCard(root, memberId) {
       document.body.appendChild(link); link.click(); link.remove();
       return { type: 'png' };
     }
-  } finally { clone.remove(); }
+  } finally { cleanup(); }
 }
 
 export default MembershipIdCard;

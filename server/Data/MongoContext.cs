@@ -18,6 +18,7 @@ public sealed class MongoContext
         MemberSequences = database.GetCollection<MemberSequence>("MemberSequences");
         WebsiteContents = database.GetCollection<WebsiteContent>("WebsiteContents");
         AadhaarRevealAudits = database.GetCollection<AadhaarRevealAudit>("AadhaarRevealAudits");
+        BulkIdCardDownloadAudits = database.GetCollection<BulkIdCardDownloadAudit>("BulkIdCardDownloadAudits");
     }
 
     public IMongoCollection<UserRegistration> Users { get; }
@@ -26,6 +27,7 @@ public sealed class MongoContext
     public IMongoCollection<MemberSequence> MemberSequences { get; }
     public IMongoCollection<WebsiteContent> WebsiteContents { get; }
     public IMongoCollection<AadhaarRevealAudit> AadhaarRevealAudits { get; }
+    public IMongoCollection<BulkIdCardDownloadAudit> BulkIdCardDownloadAudits { get; }
 
     public async Task EnsureIndexesAsync()
     {

@@ -23,8 +23,8 @@ export default function AppShell({ children, admin = false }) {
         <Link to="/user-login">உறுப்பினர் சேவைகள் <span aria-hidden="true">↗</span></Link>
       </div>
       <header className="topbar">
-        <Link to="/" className="brand" aria-label={`${branding.nameEnglish} home`}>
-          <img src={branding.logo} alt="" className="brand-logo" width="62" height="62" />
+        <Link to="/" className="brand">
+          <span className="brand-marks"><img src={branding.logo} alt="" className="brand-logo" width="62" height="62" /><img src={branding.flag} alt="Official association flag" className="brand-flag" width="80" height="60" decoding="async" /></span>
           <span><strong lang="ta">{branding.nameTamil}</strong><small>{branding.nameEnglish}</small></span>
         </Link>
         <button ref={menuButton} className="menu-toggle" type="button" aria-expanded={menuOpen} aria-controls="main-navigation" onClick={() => setMenuOpen(!menuOpen)}>

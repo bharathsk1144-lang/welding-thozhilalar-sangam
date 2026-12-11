@@ -123,6 +123,9 @@ button:disabled {
   color: #ffffff;
 }
 
+.brand-marks { align-items: center; display: flex; flex: 0 0 auto; gap: 7px; }
+.brand-flag { display: block; flex: 0 0 auto; height: 60px; object-fit: contain; width: 80px; }
+
 .brand-logo {
   background: #ffffff;
   border: 2px solid rgba(245, 158, 11, 0.75);
@@ -133,6 +136,23 @@ button:disabled {
   padding: 3px;
   width: 56px;
 }
+
+.leadership { padding-block: clamp(48px, 7vw, 96px); }
+.leadership-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(16px, 2.5vw, 30px); margin-top: 30px; }
+.leadership-card { min-width: 0; overflow: hidden; border: 1px solid #e6c677; border-radius: 22px; background: #fff8e5; box-shadow: 0 16px 42px rgba(99, 54, 18, .13); }
+.leadership-card__portrait { aspect-ratio: 1 / 1.08; overflow: hidden; background: #e8cf93; }
+.leadership-card__portrait img { width: 100%; height: 100%; object-fit: contain; object-position: center; display: block; }
+.leadership-card__copy { padding: 20px 22px 24px; border-top: 5px solid #eab308; }
+.leadership-card__copy span { color: #8e4c14; font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.leadership-card__copy h3 { margin: 10px 0 4px; color: #4a2608; font-size: clamp(20px, 2vw, 26px); }
+.leadership-card__copy p { margin: 0; color: #7c3d12; font-weight: 700; }
+.district-card-downloads { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 18px 0; padding: 16px; border: 1px solid #e6c677; border-radius: 16px; background: #fff9e8; }
+.district-card-downloads > div { flex: 1 1 220px; }
+.district-card-downloads p { margin: 4px 0 0; }
+.district-card-downloads select { min-width: 0; max-width: 100%; flex: 1 1 200px; }
+.district-card-downloads button { flex: 0 1 auto; }
+@media (max-width: 760px) { .leadership-grid { grid-template-columns: 1fr; max-width: 480px; margin-inline: auto; } }
+@media (max-width: 760px) { .district-card-downloads > *, .district-card-downloads select, .district-card-downloads button { width: 100%; } }
 
 .brand strong {
   display: block;
@@ -1575,10 +1595,15 @@ figcaption {
     align-items: center;
   }
 
+  .brand > span:last-child { min-width: 0; }
+  .brand strong { overflow-wrap: anywhere; }
+
   .brand-logo {
     height: 50px;
     width: 50px;
   }
+
+  .brand-flag { height: 43px; width: 58px; }
 
   .topnav {
     display: grid;

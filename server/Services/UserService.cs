@@ -86,6 +86,18 @@ public sealed class UserService
         return await PresentManyAsync(views);
     }
 
+    public async Task<IReadOnlyList<ApprovedCardReference>> GetApprovedCardReferencesAsync(string district)
+    {
+        var filter = Builders<UserRegistration>.Filter.Eq(u => u.District, district) &
+            (Builders<UserRegistration>.Filter.Ne(u => u.ApprovedAt, null) |
+             Builders<UserRegistration>.Filter.Eq(u => u.VerificationStatus, "Verified")) &
+            Builders<UserRegistration>.Filter.Nin(u => u.VerificationStatus, ["Pending", "Rejected", "Correction requested"]) &
+            Builders<UserRegistration>.Filter.Ne(u => u.MemberId, "");
+        var references = await _context.Users.Find(filter).SortBy(u => u.MemberId)
+            .Project(u => new { u.Id, u.MemberId }).ToListAsync();
+        return references.Select(u => new ApprovedCardReference(u.Id ?? string.Empty, u.MemberId)).ToList();
+    }
+
     public async Task<UserRegistration?> GetByIdAsync(string id)
     {
         return await _context.Users.Find(u => u.Id == id).FirstOrDefaultAsync();

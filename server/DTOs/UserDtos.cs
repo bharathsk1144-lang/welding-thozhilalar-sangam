@@ -21,7 +21,7 @@ public sealed class RegisterUserRequest
     public bool HasJoinedWhatsAppGroup { get; set; }
     public bool ConsentAccepted { get; set; }
     public string ConsentPolicyVersion { get; set; } = string.Empty;
-    public string AadhaarNumber { get; set; } = string.Empty;
+    public string? AadhaarNumber { get; set; }
     public IFormFile? ProfilePhoto { get; set; }
 }
 

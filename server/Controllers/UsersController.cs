@@ -93,10 +93,10 @@ public sealed class UsersController : ControllerBase
             PermanentAddress = request.PermanentAddress.Trim(),
             Pincode = request.Pincode.Trim(),
             District = request.District.Trim(),
-            AadhaarNumberCiphertext = _aadhaarNumbers.Encrypt(request.AadhaarNumber),
+            AadhaarNumberCiphertext = string.IsNullOrWhiteSpace(request.AadhaarNumber) ? string.Empty : _aadhaarNumbers.Encrypt(request.AadhaarNumber.Trim()),
             ProfilePhotoPath = profilePath,
             ProfilePhotoReviewStatus = "Needs review",
-            AadhaarReviewStatus = "Number provided",
+            AadhaarReviewStatus = string.IsNullOrWhiteSpace(request.AadhaarNumber) ? "Not Provided" : "Number provided",
             ConsentAccepted = request.ConsentAccepted
         };
 
@@ -433,7 +433,7 @@ public sealed class UsersController : ControllerBase
             return "Selected district is invalid.";
         }
 
-        if (!AadhaarNumberService.IsValid(request.AadhaarNumber))
+        if (!string.IsNullOrWhiteSpace(request.AadhaarNumber) && !AadhaarNumberService.IsValid(request.AadhaarNumber.Trim()))
             return "சரியான 12 இலக்க ஆதார் எண்ணை உள்ளிடவும் / Enter a valid 12-digit Aadhaar number.";
 
         var profileError = await UploadValidation.ValidateAsync(request.ProfilePhoto, 3 * 1024 * 1024, "Passport Size Photo");

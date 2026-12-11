@@ -70,6 +70,7 @@ async function request(path, options = {}) {
     });
   } catch (err) {
     if (timer) clearTimeout(timer);
+    if (options.signal?.aborted) throw new DOMException('Request cancelled.', 'AbortError');
     if (registration) {
       console.warn('Registration transport failed', { reason: controller.signal.aborted ? 'timeout' : 'network' });
       throw new Error('Registration status is uncertain. Check your mobile number on the login page before submitting again. If no account exists, retry when your connection is stable.');
@@ -172,8 +173,9 @@ export const api = {
   exportUsers: () => download('/admin/users/export', `WTS-Members-Export-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}.csv`),
   verifyPayment: (id) => request(`/payments/${id}/verify`, { method: 'PUT' }),
   rejectPayment: (id) => request(`/payments/${id}/reject`, { method: 'PUT' }),
-  idCard: (id) => {
-    return request(`/users/${id}/id-card`, { headers: memberHeaders(id) });
+  approvedDistrictCards: (district, signal) => request(`/admin/districts/${encodeURIComponent(district)}/approved-id-cards`, { signal, cache: 'no-store' }),
+  idCard: (id, signal) => {
+    return request(`/users/${encodeURIComponent(id)}/id-card`, { headers: memberHeaders(id), signal });
   },
   documentStatus: (id) => request(`/users/${encodeURIComponent(id)}/document-status`, { headers: memberHeaders(id) }),
   correctDocument: (id, kind, image) => { const body = new FormData(); body.append('image', image); return request(`/users/${encodeURIComponent(id)}/document-correction/${kind}`, { method: 'POST', body, headers: memberHeaders(id) }); },

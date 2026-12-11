@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 
 // The fixture is created by SecurityRegression in a random, isolated database.
 const fixture = JSON.parse(readFileSync(process.argv[2], 'utf8'));
@@ -115,6 +116,66 @@ try {
   await command('Page.reload', { ignoreCache: true });
   await until(() => evaluate("document.querySelector('.member-pass--front') !== null"), 'card after reload');
   console.log('PASS browser approved card, PDF, mobile width, reload and member ownership');
+
+  await evaluate(`localStorage.setItem('adminToken', ${JSON.stringify(fixture.adminToken)})`);
+  await command('Page.navigate', { url: `${origin}/admin/dashboard` });
+  await until(() => evaluate(`[...document.querySelectorAll('select[aria-label="District filter"] option')].some(option => option.value === ${JSON.stringify(fixture.batchDistrict)})`), 'admin district filter');
+  await evaluate(`(() => {
+    const select = document.querySelector('select[aria-label="District filter"]');
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, ${JSON.stringify(fixture.batchDistrict)});
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await until(() => evaluate("document.querySelector('.district-card-downloads')?.textContent.includes('1 approved cards eligible')"), 'approved district count');
+  await command('Emulation.setDeviceMetricsOverride', { width: 375, height: 740, deviceScaleFactor: 1, mobile: true });
+  assert.ok(await evaluate("document.querySelector('.district-card-downloads').getBoundingClientRect().width <= innerWidth"));
+  await command('Emulation.clearDeviceMetricsOverride');
+  await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Download All ID Cards (ZIP)').click()");
+  const zipName = await until(async () => (await readdir(output)).find((name) => name.endsWith('.zip')), 'district ZIP', 120000);
+  const require = createRequire(path.join(fixture.root, 'client', 'package.json'));
+  const { unzipSync } = require('fflate');
+  const entries = unzipSync(await readFile(path.join(output, zipName)));
+  const files = Object.entries(entries);
+  assert.equal(files.length, 1);
+  assert.match(files[0][0], /WTS-IDCARD-.*\.pdf$/);
+  assert.ok(files[0][0].includes(fixture.batchMemberId));
+  const exportedPdf = Buffer.from(files[0][1]);
+  assert.equal(exportedPdf.subarray(0, 4).toString(), '%PDF');
+  assert.equal((exportedPdf.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length, 2);
+  console.log('PASS browser admin district ZIP contains exactly one approved two-page PDF');
+
+  await evaluate(`(() => {
+    const select = document.querySelector('select[aria-label="District filter"]');
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'Coimbatore');
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await until(() => evaluate("document.querySelector('.district-card-downloads')?.textContent.includes('50 approved cards eligible')"), '50-card district count');
+  await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Download All ID Cards (ZIP)').click()");
+  const largeZipName = 'WTS-IDCARDS-Coimbatore.zip';
+  await until(async () => {
+    if (!(await readdir(output)).includes(largeZipName)) return false;
+    try { return Object.keys(unzipSync(await readFile(path.join(output, largeZipName)))).length === 50; }
+    catch { return false; }
+  }, '50-card district ZIP', 600000);
+  const largeEntries = Object.entries(unzipSync(await readFile(path.join(output, largeZipName))));
+  assert.equal(largeEntries.length, 50);
+  assert.ok(largeEntries.every(([name, bytes]) => name.endsWith('.pdf') && Buffer.from(bytes).subarray(0, 4).toString() === '%PDF' &&
+    (Buffer.from(bytes).toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length === 2));
+  console.log('PASS browser 50-card district ZIP contains 50 two-page PDFs');
+
+  await command('Page.navigate', { url: `${origin}/` });
+  await until(() => evaluate("document.querySelectorAll('.leadership-card img').length === 3"), 'public leadership portraits');
+  const officers = await evaluate("[...document.querySelectorAll('.leadership-card')].map(card => ({ name: card.querySelector('h3')?.textContent, role: card.querySelector('p')?.textContent, image: card.querySelector('img')?.getAttribute('src') }))");
+  assert.deepEqual(officers.map(({ role }) => role), ['மாநில தலைவர்', 'மாநில பொதுச் செயலாளர்', 'மாநில பொருளாளர்']);
+  assert.deepEqual(officers.map(({ image }) => image), ['/images/officers/state-president.png', '/images/officers/state-general-secretary.png', '/images/officers/state-treasurer.png']);
+  const brandAlignment = await evaluate("(() => { const logo = document.querySelector('.brand-logo').getBoundingClientRect(); const flag = document.querySelector('.brand-flag').getBoundingClientRect(); return { beside: flag.left >= logo.right, visible: flag.width > 0 && flag.height > 0, aligned: Math.abs((flag.top + flag.height / 2) - (logo.top + logo.height / 2)) < 5 }; })()");
+  assert.ok(brandAlignment.beside && brandAlignment.visible && brandAlignment.aligned);
+  for (const width of [320, 375]) {
+    await command('Emulation.setDeviceMetricsOverride', { width, height: 740, deviceScaleFactor: 1, mobile: true });
+    assert.ok(await evaluate("[...document.querySelectorAll('.leadership-card')].every(card => card.getBoundingClientRect().width <= innerWidth)"));
+    assert.ok(await evaluate("document.querySelector('.brand-flag').getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth"));
+  }
+  await command('Emulation.clearDeviceMetricsOverride');
+  console.log('PASS browser leadership portraits, identities and mobile layout');
 } finally {
   socket?.close();
   if (chrome && chrome.exitCode === null) chrome.kill();
