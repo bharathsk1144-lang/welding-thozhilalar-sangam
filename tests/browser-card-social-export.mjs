@@ -18,12 +18,28 @@ const card = { id: '000000000000000000000001', name: 'Synthetic Export Member', 
   permanentAddress: 'Synthetic house address, Test Street, Chennai 600001', status: 'Active Member', verificationStatus: 'Verified' };
 let unexpectedRequests = 0;
 let registrationOtpEnabled = false;
+const aboutMembers = Array.from({ length: 8 }, (_, index) => ({
+  id: `synthetic-${index + 1}`, name: `Synthetic Member ${index + 1}`,
+  posting: `Synthetic responsibility ${index + 1}`,
+  district: index === 6 ? '\u0b9a\u0bc7\u0bb2\u0bae\u0bcd' : null,
+  photoUrl: `/api/about-members/images/synthetic-${index + 1}.png`
+}));
 const mock = createServer((request, response) => {
   response.setHeader('Access-Control-Allow-Origin', '*');
   response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
   if (request.method === 'OPTIONS') { response.writeHead(204); response.end(); return; }
   if (request.method === 'GET' && request.url === '/api/districts') {
     response.setHeader('Content-Type', 'application/json'); response.end('[]'); return;
+  }
+  if (request.method === 'GET' && request.url === '/api/district-officers') {
+    response.setHeader('Content-Type', 'application/json'); response.end('[]'); return;
+  }
+  if (request.method === 'GET' && request.url === '/api/about-members') {
+    response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(aboutMembers)); return;
+  }
+  if (request.method === 'GET' && /^\/api\/about-members\/images\/synthetic-[1-8]\.png$/.test(request.url || '')) {
+    response.setHeader('Content-Type', 'image/png');
+    response.end(readFileSync(path.join(root, 'tests', 'fixtures', 'synthetic-passport.png'))); return;
   }
   if (request.method === 'GET' && request.url === '/api/auth/registration-options') {
     response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ otpEnabled: registrationOtpEnabled })); return;
@@ -263,7 +279,8 @@ try {
       '146 C1, Velayudha Nagar, T. Palur Main Road', 'Jayankondam, Ariyalur District – 621802'
     ]);
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.pass-office > span')].map(node => node.textContent)"),
-      ['8940456060 · 6374509830', 'weldingthozhilargalsangam@gmail.com']);
+      ['8940456060 · 8110868818', 'weldingthozhilargalsangam@gmail.com']);
+    assert.ok(await evaluate("document.querySelector('.member-pass--front .pass-brand__flag')?.getAttribute('src') === '/images/wts-association-flag.png'"), 'official flag appears on the front of the ID Card');
     assert.equal(await evaluate("document.querySelector('.site-footer a[href^=\"mailto:\"]')?.textContent"),
       'weldingthozhilargalsangam@gmail.com');
     assert.ok(await evaluate(`(() => {
@@ -413,10 +430,13 @@ try {
       assert.ok(await evaluate(`(() => {
         const box = document.querySelector('input[name="consentAccepted"]');
         const headings = [...document.querySelectorAll('.registration-form .tamil-document h3')];
-        return box && !box.checked && headings.length === 10 &&
+        const rules = document.querySelector('.registration-full-rules');
+        return box && !box.checked && rules && !rules.open &&
+          rules.querySelector('summary').textContent.includes('Read Full Rules') &&
+          box.closest('label').textContent.includes('நான் வழங்கிய தகவல்கள் அனைத்தும் உண்மையானவை') && headings.length === 10 &&
           document.querySelector('.registration-form .tamil-document').textContent.includes('மூன்று ஆண்டுகளுக்கு ஒருமுறை அடையாள அட்டை புதுப்பித்து') &&
           document.querySelector('.registration-form .tamil-document').textContent.includes('நமது சங்கத்தின் முக்கியக் கொள்கை');
-      })()`), 'all ten registration rules and pledge are visible before unchecked consent');
+      })()`), 'short consent is visible and all ten registration rules remain available in the full-rules section');
       await evaluate(`(() => {
         const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
         for (const [name, value] of [['dateOfBirth', '29-02-2000'], ['pincode', '600001']]) {
@@ -437,6 +457,16 @@ try {
       console.log('PASS registration: identity continues to details without OTP or a write request');
       await command('Page.navigate', { url: `${origin}/about` });
       await until(() => evaluate("document.querySelectorAll('.tamil-document__body h1[id^=part-]').length === 8"), 'full About page');
+      await until(() => evaluate("document.querySelectorAll('.about-members__grid .leadership-card').length === 8"), 'eight synthetic About profiles');
+      assert.ok(await evaluate(`(() => {
+        const cards = [...document.querySelectorAll('.about-members__grid .leadership-card')];
+        return cards.every((card, index) => card.querySelector('h3')?.textContent === 'Synthetic Member ' + (index + 1) &&
+          card.querySelector('img')?.getAttribute('src')?.endsWith('synthetic-' + (index + 1) + '.png')) &&
+          cards.every((card, index) => index === 6
+            ? card.textContent.includes('\u0b9a\u0bc7\u0bb2\u0bae\u0bcd')
+            : !card.textContent.includes('\u0b9a\u0bc7\u0bb2\u0bae\u0bcd')) &&
+          getComputedStyle(document.querySelector('.about-members__grid')).gridTemplateColumns.split(' ').length === 4;
+      })()`), 'eight ordered portraits, optional district and desktop grid');
       assert.ok(await evaluate(`(() => {
         const body = document.querySelector('.tamil-document__body');
         return [...body.querySelectorAll('h3')].filter(h => h.textContent.startsWith('விதி ')).length === 30 &&
@@ -446,6 +476,7 @@ try {
       })()`), 'all About rules, recommendations and pledge render');
       await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 850, deviceScaleFactor: 1, mobile: true });
       assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'), 'About page fits mobile viewport');
+      assert.equal(await evaluate("getComputedStyle(document.querySelector('.about-members__grid')).gridTemplateColumns.split(' ').length"), 1, 'About cards stack on mobile');
       console.log('PASS About: 8 parts, 30 rules, 5 recommendations, pledge and mobile layout');
     }
     if (mode === 'approved-long-addresses') {

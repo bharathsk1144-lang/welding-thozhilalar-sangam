@@ -194,7 +194,9 @@ try {
   await command('Network.setBlockedURLs', { urls: [] });
   await until(() => evaluate("[...document.querySelectorAll('.detail-actions button')].some(button => button.textContent.trim() === 'Download ID Card' && !button.disabled)"), 'PNG export settled');
   await command('Page.reload');
-  await until(() => evaluate("document.querySelector('.admin-id-preview .pass-name dd')?.textContent === 'Browser Edited Synthetic Member'"), 'updated card reload');
+  // Page.reload may return while the old DOM is still present; wait for navigation to begin.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  await until(() => evaluate("document.querySelector('.admin-id-preview .pass-name dd')?.textContent === 'Browser Edited Synthetic Member' && [...document.querySelectorAll('.detail-actions button')].some(button => button.textContent.trim() === 'Download ID Card' && !button.disabled)"), 'updated card and download action after reload');
   await evaluate("[...document.querySelectorAll('.detail-actions button')].find(button => button.textContent.trim() === 'Download ID Card').click()");
   const pdfName = await until(async () => (await readdir(output)).find(name => name.endsWith('.pdf')), 'PDF download');
   const pdf = await readFile(path.join(output, pdfName));

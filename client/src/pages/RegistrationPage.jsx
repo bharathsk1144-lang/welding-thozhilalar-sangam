@@ -558,7 +558,7 @@ export default function RegistrationPage() {
               </div>
 
               <div className="form-section consent-box">
-                <TamilDocument source={registrationTerms} />
+                <details className="registration-full-rules"><summary>முழு விதிமுறைகளைப் பார்க்க / Read Full Rules</summary><TamilDocument source={registrationTerms} /></details>
                 <label className="check-row">
                   <input
                     required
@@ -568,7 +568,7 @@ export default function RegistrationPage() {
                     onChange={updateForm}
                   />
                   <span>
-                    மேலே உள்ள சங்கத்தின் விதிமுறைகளைப் படித்து புரிந்துகொண்டு ஒப்புக்கொள்கிறேன். அளித்த விவரங்களும் ஆவணங்களும் சரியானவை என்பதை உறுதிப்படுத்துகிறேன்.
+                    நான் வழங்கிய தகவல்கள் அனைத்தும் உண்மையானவை என்பதை உறுதிப்படுத்துகிறேன். சங்கத்தின் விதிமுறைகள் மற்றும் நிபந்தனைகளைப் படித்து ஏற்றுக்கொள்கிறேன்.
                   </span>
                 </label>
               </div>

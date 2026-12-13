@@ -86,6 +86,37 @@ public sealed class UserService
         return await PresentManyAsync(views);
     }
 
+    public async Task<(IReadOnlyList<UserListItemDto> Items, long Total)> SearchUsersAsync(string query, int page)
+    {
+        var term = query.Trim();
+        if (term.Length is < 2 or > 80 || page is < 1 or > 10000)
+            throw new ArgumentException("Search must have 2–80 characters and a valid page.");
+        var f = Builders<UserRegistration>.Filter;
+        var digits = term.StartsWith("+91", StringComparison.Ordinal) ? term[3..] :
+            term.Length == 12 && term.StartsWith("91", StringComparison.Ordinal) ? term[2..] : term;
+        if (digits.Length < 2) throw new ArgumentException("Enter at least two mobile digits.");
+        FilterDefinition<UserRegistration> filter;
+        if (digits.All(char.IsAsciiDigit))
+        {
+            var mobile = new BsonRegularExpression(Regex.Escape(digits));
+            filter = f.Regex(u => u.CanonicalMobile, mobile) | f.Regex(u => u.PhoneNumber, mobile) |
+                f.Regex(u => u.MemberId, mobile);
+        }
+        else
+        {
+            var expression = new BsonRegularExpression(Regex.Escape(term), "i");
+            filter = f.Regex(u => u.Name, expression) | f.Regex(u => u.MemberId, expression) |
+                f.Regex(u => u.District, expression);
+        }
+        var total = await _context.Users.CountDocumentsAsync(filter);
+        var users = await _context.Users.Find(filter).SortByDescending(u => u.CreatedAt)
+            .Skip((page - 1) * 20).Limit(20).ToListAsync();
+        var views = users.Select(u => new UserListItemDto(u.Id ?? "", u.Name, u.Username,
+            u.PhoneNumber, u.District, u.MemberId, u.CreatedAt, GetIdCardStatus(u))
+        { Posting = PostingPolicy.Display(u.Posting), ApprovalStatus = GetApprovalStatus(u), ProfilePhotoPath = u.ProfilePhotoPath }).ToList();
+        return (await PresentManyAsync(views), total);
+    }
+
     public async Task<IReadOnlyList<ApprovedCardReference>> GetApprovedCardReferencesAsync(string district)
     {
         var filter = Builders<UserRegistration>.Filter.Eq(u => u.District, district) &

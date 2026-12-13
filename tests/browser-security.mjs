@@ -120,6 +120,10 @@ try {
   await evaluate(`localStorage.setItem('adminToken', ${JSON.stringify(fixture.adminToken)})`);
   await command('Page.navigate', { url: `${origin}/admin/dashboard` });
   await until(() => evaluate(`[...document.querySelectorAll('select[aria-label="District filter"] option')].some(option => option.value === ${JSON.stringify(fixture.batchDistrict)})`), 'admin district filter');
+  await evaluate(`(() => { const input = document.querySelector('#admin-member-search'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '+91${fixture.phone}'); input.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await until(() => evaluate(`document.querySelector('.member-search__row')?.textContent.includes(${JSON.stringify(fixture.phone)})`), 'global admin mobile search');
+  assert.ok(await evaluate("document.querySelector('.member-search__row .pending-avatar') !== null && document.querySelector('.member-search__row a')?.getAttribute('href')?.startsWith('/admin/users/')"));
+  console.log('PASS browser admin global mobile search with protected member photo');
   await evaluate(`(() => {
     const select = document.querySelector('select[aria-label="District filter"]');
     Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, ${JSON.stringify(fixture.batchDistrict)});
@@ -167,12 +171,17 @@ try {
   const officers = await evaluate("[...document.querySelectorAll('.leadership-card')].map(card => ({ name: card.querySelector('h3')?.textContent, role: card.querySelector('p')?.textContent, image: card.querySelector('img')?.getAttribute('src') }))");
   assert.deepEqual(officers.map(({ role }) => role), ['மாநில தலைவர்', 'மாநில பொதுச் செயலாளர்', 'மாநில பொருளாளர்']);
   assert.deepEqual(officers.map(({ image }) => image), ['/images/officers/state-president.png', '/images/officers/state-general-secretary.png', '/images/officers/state-treasurer.png']);
-  const brandAlignment = await evaluate("(() => { const logo = document.querySelector('.brand-logo').getBoundingClientRect(); const flag = document.querySelector('.brand-flag').getBoundingClientRect(); return { beside: flag.left >= logo.right, visible: flag.width > 0 && flag.height > 0, aligned: Math.abs((flag.top + flag.height / 2) - (logo.top + logo.height / 2)) < 5 }; })()");
-  assert.ok(brandAlignment.beside && brandAlignment.visible && brandAlignment.aligned);
+  const flagPlacement = await evaluate("(() => { const logo = document.querySelector('.brand-logo').getBoundingClientRect(); const admin = document.querySelector('.nav-admin').getBoundingClientRect(); const flag = document.querySelector('.nav-admin__flag'); const motion = getComputedStyle(flag).animationName; return { moved: flag.closest('.nav-admin') !== null && flag.getBoundingClientRect().left >= admin.left, removedFromBrand: !document.querySelector('.brand .brand-flag'), animated: motion === 'wts-flag-wave' || (matchMedia('(prefers-reduced-motion: reduce)').matches && motion === 'none'), logoVisible: logo.width > 0 }; })()");
+  assert.ok(flagPlacement.moved && flagPlacement.removedFromBrand && flagPlacement.animated && flagPlacement.logoVisible);
+  await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.nav-admin__flag')).animationName"), 'none');
+  await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   for (const width of [320, 375]) {
     await command('Emulation.setDeviceMetricsOverride', { width, height: 740, deviceScaleFactor: 1, mobile: true });
     assert.ok(await evaluate("[...document.querySelectorAll('.leadership-card')].every(card => card.getBoundingClientRect().width <= innerWidth)"));
-    assert.ok(await evaluate("document.querySelector('.brand-flag').getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth"));
+    await evaluate("document.querySelector('.menu-toggle')?.click()");
+    assert.ok(await evaluate("document.querySelector('.nav-admin__flag').getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth"));
+    await evaluate("document.querySelector('.menu-toggle')?.click()");
   }
   await command('Emulation.clearDeviceMetricsOverride');
   console.log('PASS browser leadership portraits, identities and mobile layout');

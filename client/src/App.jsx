@@ -13,12 +13,22 @@ import VerifyMemberPage from './pages/VerifyMemberPage.jsx';
 import ForgotPasswordPage from './pages/ForgotPasswordPage.jsx';
 import UserDetailsPage from './pages/UserDetailsPage.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
+import EventsNewsPage from './pages/EventsNewsPage.jsx';
+import DistrictEditorPage from './pages/DistrictEditorPage.jsx';
+import DistrictModerationPage from './pages/DistrictModerationPage.jsx';
+import DistrictOfficersAdminPage from './pages/DistrictOfficersAdminPage.jsx';
+import AboutMembersAdminPage from './pages/AboutMembersAdminPage.jsx';
 
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/about" element={<AboutPage />} />
+      <Route path="/events-news" element={<EventsNewsPage />} />
+      <Route path="/district/editor" element={<DistrictEditorPage />} />
+      <Route path="/admin/district-content" element={<ProtectedRoute><DistrictModerationPage /></ProtectedRoute>} />
+      <Route path="/admin/district-officers" element={<ProtectedRoute><DistrictOfficersAdminPage /></ProtectedRoute>} />
+      <Route path="/admin/about-members" element={<ProtectedRoute><AboutMembersAdminPage /></ProtectedRoute>} />
       <Route path="/gallery" element={<ContentListPage section="gallery" />} />
       <Route path="/products" element={<ContentListPage section="products" />} />
       <Route path="/register" element={<RegistrationPage />} />

@@ -31,6 +31,7 @@ export default function UserDetailsPage() {
   const [form, setForm] = useState(null);
   const [districts, setDistricts] = useState([]);
   const [saving, setSaving] = useState(false);
+  const [editorSaving, setEditorSaving] = useState(false);
   const [message, setMessage] = useState('');
   const [cropFile, setCropFile] = useState(null);
   const [aadhaarPassword, setAadhaarPassword] = useState('');
@@ -189,6 +190,19 @@ export default function UserDetailsPage() {
     } catch (err) { setError(err.message); }
   }
 
+  async function toggleDistrictEditor() {
+    if (!user || editorSaving) return;
+    const enabled = !user.districtContentEditorDistrict;
+    if (!window.confirm(`${enabled ? 'Grant' : 'Revoke'} District Content Editor access for ${user.name} in ${districtLabel(user.district)}?`)) return;
+    setEditorSaving(true); setError('');
+    try {
+      await api.adminSetDistrictEditor(id, enabled);
+      setUser(await api.adminUserDetails(id));
+      setMessage(enabled ? 'District Content Editor access granted.' : 'District Content Editor access revoked.');
+    } catch (err) { setError(err.message); }
+    finally { setEditorSaving(false); }
+  }
+
   return (
     <AppShell admin>
       <section className="details-wrap">
@@ -206,6 +220,7 @@ export default function UserDetailsPage() {
               </div>
               <span className="district-pill">{districtLabel(user.district)}</span>
             </div>
+            <div className="district-editor-grant"><strong>District Content Editor</strong><span>{user.districtContentEditorDistrict ? `Authorized for ${districtLabel(user.districtContentEditorDistrict)}` : 'No editing permission'}</span><button type="button" className="secondary" disabled={editorSaving || (!user.districtContentEditorDistrict && user.idCardStatus !== 'Ready')} onClick={toggleDistrictEditor}>{editorSaving ? 'Saving…' : user.districtContentEditorDistrict ? 'Revoke access' : 'Grant access'}</button></div>
 
             {editing && form && (
               <form className="registration-form" onSubmit={saveChanges}>

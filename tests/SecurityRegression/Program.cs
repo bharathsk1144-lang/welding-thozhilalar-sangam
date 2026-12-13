@@ -39,6 +39,9 @@ foreach (var officer in new[] { "president", "secretary", "treasurer" })
     File.Copy(Path.Combine(signatureSource, blue), Path.Combine(signatureTarget, blue));
 }
 File.Copy(Path.Combine(root, "server", "Assets", "about-tamil.md"), Path.Combine(runRoot, "Assets", "about-tamil.md"));
+Directory.CreateDirectory(Path.Combine(runRoot, "Assets", "AboutMembers"));
+File.Copy(Path.Combine(root, "server", "Assets", "AboutMembers", "manifest.json"),
+    Path.Combine(runRoot, "Assets", "AboutMembers", "manifest.json"));
 var namedArgument = args.SingleOrDefault(a => a.StartsWith("--isolated-database=", StringComparison.Ordinal));
 var namedDatabase = namedArgument?["--isolated-database=".Length..];
 var retainDatabase = args.Contains("--keep-database");
@@ -79,6 +82,12 @@ UserRegistration Seed(string phone, string member, string password = "Original@1
 try
 {
     Check(namedDatabase is not null || dbName.StartsWith("WTS_SecurityTests_", StringComparison.Ordinal), "test database safety guard");
+    var aboutManifest = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(runRoot, "Assets", "AboutMembers", "manifest.json")))!.AsArray();
+    var aboutSeeded = await AboutMemberSeed.SeedAsync(context, runRoot);
+    Check(aboutSeeded && await context.AboutMemberProfiles.CountDocumentsAsync(_ => true) == 8 &&
+        Enumerable.Range(0, 6).All(index => aboutManifest[index]?["district"] is null) &&
+        aboutManifest[6]?["district"]?.GetValue<string>() == "சேலம்" && aboutManifest[7]?["district"] is null,
+        "all eight verified portraits seed with optional districts");
     await ReadinessChecks.Run(Check);
     foreach (var phone in new[] { "9876543210", "+919876543210", "919876543210", " 9876543210 " })
         Check(MobileNumber.Normalize(phone) == "9876543210", $"normalization {phone}");
@@ -241,6 +250,20 @@ try
     bridge = new TestBridge(port, testHttp, captured, captureKey);
     using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}"), Timeout = TimeSpan.FromSeconds(15) };
     Check((await http.GetAsync("/api/districts")).IsSuccessStatusCode, "isolated API starts with mock delivery");
+    var aboutCatalog = (await http.GetFromJsonAsync<JsonArray>("/api/about-members"))!;
+    Check(aboutCatalog.Count == 8 &&
+        Enumerable.Range(0, 8).All(index => aboutCatalog[index]?["name"]?.GetValue<string>() == aboutManifest[index]?["name"]?.GetValue<string>() &&
+            aboutCatalog[index]?["posting"]?.GetValue<string>() == aboutManifest[index]?["posting"]?.GetValue<string>() &&
+            aboutCatalog[index]?["district"]?.ToJsonString() == aboutManifest[index]?["district"]?.ToJsonString() &&
+            aboutCatalog[index]?["photoUrl"]?.GetValue<string>() == $"/images/about-members/p{index + 1}.png"),
+        "public About catalog preserves all eight verified photo, name, posting and district mappings");
+    var temporarilyMissing = await context.AboutMemberProfiles.Find(p => p.SeedKey == "p8.png").SingleAsync();
+    await context.AboutMemberProfiles.DeleteOneAsync(p => p.Id == temporarilyMissing.Id);
+    Check((await http.GetFromJsonAsync<JsonArray>("/api/about-members"))!.Count == 0,
+        "partially imported About catalog does not publish an incomplete batch");
+    Check(await AboutMemberSeed.SeedAsync(context, runRoot) &&
+        (await http.GetFromJsonAsync<JsonArray>("/api/about-members"))!.Count == 8,
+        "complete About catalog publishes with optional districts");
     Check((await http.GetAsync("/health/live")).IsSuccessStatusCode && (await http.GetAsync("/health/ready")).IsSuccessStatusCode, "health liveness/readiness are safe aggregates");
     using (var hardened = await testHttp.GetAsync("/health/live"))
     {
@@ -1029,6 +1052,199 @@ try
         simultaneous.Select(u => u.MemberId).Order().SequenceEqual(Enumerable.Range(2, 8).Select(i => $"WTS-ALR-{i:D4}")) &&
         (await users.Find(u => u.Id == historicalDistrictId.Id).SingleAsync()).MemberId == "WTS-ALR-0001",
         "eight parallel registrations skip a historical ID and receive unique atomic Ariyalur numbers");
+
+    // New admin search and district publishing use only synthetic members and images.
+    var editorMember = await users.Find(u => u.Id == newId).SingleAsync();
+    async Task<HttpResponseMessage> SendJson(HttpMethod method, string path, object body, string bearer)
+    {
+        using var message = new HttpRequestMessage(method, path) { Content = JsonContent.Create(body) };
+        message.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        return await http.SendAsync(message);
+    }
+    Check((await GetWithToken("/api/admin/users/search?query=9876543230&page=1", memberToken)).StatusCode == HttpStatusCode.Forbidden,
+        "global member search is admin-only");
+    foreach (var term in new[] { editorMember.CanonicalMobile, editorMember.Name[..Math.Min(4, editorMember.Name.Length)],
+        editorMember.MemberId, editorMember.District })
+    {
+        var search = await Json(await GetWithToken($"/api/admin/users/search?query={Uri.EscapeDataString(term)}&page=1", adminToken),
+            HttpStatusCode.OK, "admin global member search");
+        Check(search["total"]!.GetValue<long>() > 0 && search["items"]!.AsArray().Count <= 20 &&
+            !search.ToJsonString().Contains("aadhaar", StringComparison.OrdinalIgnoreCase) &&
+            !search.ToJsonString().Contains("passwordHash", StringComparison.OrdinalIgnoreCase),
+            "search matches mobile/name/ID/district with bounded private-safe results");
+    }
+    var searchPending = Seed("9891234521", "WTS-ALR-9021");
+    searchPending.CanonicalMobile = searchPending.PhoneNumber; searchPending.VerificationStatus = "Pending";
+    var searchRejected = Seed("9891234522", "WTS-ALR-9022");
+    searchRejected.CanonicalMobile = searchRejected.PhoneNumber; searchRejected.VerificationStatus = "Rejected";
+    await users.InsertManyAsync([searchPending, searchRejected]);
+    foreach (var fixture in new[] { searchPending, searchRejected })
+    {
+        var match = await Json(await GetWithToken($"/api/admin/users/search?query=%2B91{fixture.PhoneNumber}&page=1", adminToken),
+            HttpStatusCode.OK, "admin search includes non-approved status");
+        Check(match["items"]!.AsArray().Any(item => item!["id"]!.GetValue<string>() == fixture.Id &&
+            item["approvalStatus"]!.GetValue<string>() == fixture.VerificationStatus),
+            "normalized mobile search finds pending and rejected members across districts");
+    }
+    var normalizedSearch = await Json(await GetWithToken($"/api/admin/users/search?query=91{editorMember.CanonicalMobile}&page=1", adminToken),
+        HttpStatusCode.OK, "91-prefixed mobile search");
+    Check(normalizedSearch["items"]!.AsArray().Any(item => item!["id"]!.GetValue<string>() == newId),
+        "91-prefixed and 10-digit mobile searches resolve the same member");
+    Check((await GetWithToken("/api/district-content/editor/me", memberToken)).StatusCode == HttpStatusCode.Forbidden,
+        "approved posting alone never grants district editor permission");
+    var grantRoute = $"/api/admin/users/{newId}/district-editor";
+    Check((await SendJson(HttpMethod.Put, grantRoute, new { enabled = true }, memberToken)).StatusCode == HttpStatusCode.Forbidden,
+        "member cannot self-grant district editor access");
+    await Json(await SendJson(HttpMethod.Put, grantRoute, new { enabled = true }, adminToken), HttpStatusCode.OK,
+        "admin explicitly grants district editor access");
+    var editorIdentity = await Json(await GetWithToken("/api/district-content/editor/me", memberToken), HttpStatusCode.OK,
+        "granted member enters limited editor dashboard");
+    Check(editorIdentity["district"]!.GetValue<string>() == editorMember.District,
+        "editor permission is locked to the member district");
+    var otherToken = new UserSessionService(Options.Create(new AdminSettings {
+        JwtKey = settings["Admin:JwtKey"]!, Issuer = settings["Admin:Issuer"]!, Audience = settings["Admin:Audience"]!
+    })).Create(identityFixtures[1]).Token;
+    await Json(await SendJson(HttpMethod.Put, $"/api/admin/users/{identityFixtures[1].Id}/district-editor", new { enabled = true }, adminToken),
+        HttpStatusCode.OK, "admin grants second district separately");
+    Check((await SendJson(HttpMethod.Post, "/api/district-content/editor/posts",
+        new { kind = "News", title = "<script>unsafe</script>", eventDate = DateTime.UtcNow, location = "Synthetic", description = "Synthetic" }, memberToken)).StatusCode == HttpStatusCode.BadRequest,
+        "stored HTML is rejected in district posts");
+    var postBody = new { kind = "Event", title = "Synthetic district event", eventDate = DateTime.UtcNow,
+        location = "Synthetic hall", description = "Synthetic review-only announcement", revision = 0 };
+    var createdPost = await Json(await SendJson(HttpMethod.Post, "/api/district-content/editor/posts", postBody, memberToken),
+        HttpStatusCode.OK, "district editor submits a pending event");
+    var postId = createdPost["id"]!.GetValue<string>();
+    var publicBefore = await Json(await http.GetAsync($"/api/district-content/posts?district={Uri.EscapeDataString(editorMember.District)}"),
+        HttpStatusCode.OK, "public district posts before approval");
+    Check(!publicBefore["items"]!.AsArray().Any(p => p!["id"]!.GetValue<string>() == postId),
+        "pending district content is not public");
+    Check((await SendJson(HttpMethod.Put, $"/api/district-content/editor/posts/{postId}", postBody, otherToken)).StatusCode == HttpStatusCode.Conflict,
+        "other district editor cannot change a post");
+    Check((await GetWithToken("/api/district-content/admin/posts", memberToken)).StatusCode == HttpStatusCode.Forbidden,
+        "district editor cannot access admin moderation");
+    var syntheticImage = await File.ReadAllBytesAsync(Path.Combine(runRoot, "wwwroot", newAccount.ProfilePhotoPath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar)));
+    using (var upload = new HttpRequestMessage(HttpMethod.Post, $"/api/district-content/editor/posts/{postId}/photos"))
+    {
+        upload.Headers.Authorization = new AuthenticationHeaderValue("Bearer", memberToken);
+        var form = new MultipartFormDataContent();
+        var image = new ByteArrayContent(syntheticImage);
+        image.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        form.Add(image, "image", "synthetic-event.png"); upload.Content = form;
+        await Json(await http.SendAsync(upload), HttpStatusCode.OK, "district editor uploads a private pending photo");
+    }
+    var storedPost = await context.DistrictPosts.Find(p => p.Id == ObjectId.Parse(postId)).SingleAsync();
+    var photoName = Path.GetFileName(storedPost.ImagePaths.Single());
+    Check((await http.GetAsync($"/api/district-content/images/{photoName}")).StatusCode == HttpStatusCode.NotFound &&
+        (await GetWithToken($"/api/district-content/review-images/{photoName}", adminToken)).StatusCode == HttpStatusCode.OK,
+        "pending event photo is private but available for admin review");
+    Check((await SendJson(HttpMethod.Put, $"/api/district-content/admin/posts/{postId}/moderate",
+        new { decision = "Approved", revision = storedPost.Revision }, memberToken)).StatusCode == HttpStatusCode.Forbidden,
+        "district editor cannot approve own post");
+    await Json(await SendJson(HttpMethod.Put, $"/api/district-content/admin/posts/{postId}/moderate",
+        new { decision = "Approved", revision = storedPost.Revision }, adminToken), HttpStatusCode.OK,
+        "admin approves reviewed district event");
+    var publicApproved = await Json(await http.GetAsync($"/api/district-content/posts?district={Uri.EscapeDataString(editorMember.District)}"),
+        HttpStatusCode.OK, "public approved district posts");
+    Check(publicApproved["items"]!.AsArray().Any(p => p!["id"]!.GetValue<string>() == postId) &&
+        (await http.GetAsync($"/api/district-content/images/{photoName}")).StatusCode == HttpStatusCode.OK,
+        "only approved post and its photo become public");
+    Check((await SendJson(HttpMethod.Put, $"/api/district-content/editor/posts/{postId}",
+        new { postBody.kind, title = "Synthetic edited event", postBody.eventDate, postBody.location,
+            postBody.description, revision = storedPost.Revision + 1 }, memberToken)).StatusCode == HttpStatusCode.OK,
+        "editor update returns approved content to review");
+    Check((await http.GetAsync($"/api/district-content/images/{photoName}")).StatusCode == HttpStatusCode.NotFound,
+        "edited event photo is private again until approval");
+    var editedPost = await context.DistrictPosts.Find(p => p.Id == ObjectId.Parse(postId)).SingleAsync();
+    await Json(await SendJson(HttpMethod.Put, $"/api/district-content/admin/posts/{postId}/moderate",
+        new { decision = "Removed", revision = editedPost.Revision }, adminToken), HttpStatusCode.OK,
+        "admin removes district post");
+    Check((await context.DistrictContentAudits.CountDocumentsAsync(a => a.SubjectId == postId)) >= 4,
+        "district content actions retain audit history");
+    await Json(await SendJson(HttpMethod.Put, grantRoute, new { enabled = false }, adminToken), HttpStatusCode.OK,
+        "admin revokes district editor permission");
+    Check((await GetWithToken("/api/district-content/editor/me", memberToken)).StatusCode == HttpStatusCode.Forbidden,
+        "revoked permission takes effect for existing member token");
+
+    Check((await GetWithToken("/api/district-officers/admin", memberToken)).StatusCode == HttpStatusCode.Forbidden,
+        "district profiles are admin-maintained only");
+    Check((await GetWithToken("/api/about-members/admin", memberToken)).StatusCode == HttpStatusCode.Forbidden &&
+        (await GetWithToken("/api/about-members/admin", null)).StatusCode == HttpStatusCode.Unauthorized,
+        "About member profiles are admin-maintained only");
+    using (var aboutMemberUpload = new HttpRequestMessage(HttpMethod.Post, "/api/about-members/admin"))
+    {
+        aboutMemberUpload.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var form = new MultipartFormDataContent();
+        form.Add(new StringContent("Synthetic state member"), "name");
+        form.Add(new StringContent("Synthetic state responsibility"), "posting");
+        form.Add(new StringContent("true"), "identityConfirmed");
+        form.Add(new StringContent("true"), "active");
+        form.Add(new StringContent("0"), "order");
+        var image = new ByteArrayContent(syntheticImage); image.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        form.Add(image, "photo", "synthetic-about-member.png"); aboutMemberUpload.Content = form;
+        var profile = await Json(await http.SendAsync(aboutMemberUpload), HttpStatusCode.OK,
+            "admin publishes synthetic About member without inventing district");
+        var profileId = profile["id"]!.GetValue<string>();
+        Check(profile["district"] is null &&
+            (await http.GetAsync(profile["photoUrl"]!.GetValue<string>())).StatusCode == HttpStatusCode.OK,
+            "About member district is optional and portrait is public only while published");
+        using (var replacement = new HttpRequestMessage(HttpMethod.Put, $"/api/about-members/admin/{profileId}"))
+        {
+            replacement.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+            var memberEditForm = new MultipartFormDataContent();
+            memberEditForm.Add(new StringContent("Synthetic updated member"), "name");
+            memberEditForm.Add(new StringContent("Updated responsibility"), "posting");
+            memberEditForm.Add(new StringContent("Salem"), "district");
+            memberEditForm.Add(new StringContent("true"), "identityConfirmed");
+            memberEditForm.Add(new StringContent("true"), "active");
+            memberEditForm.Add(new StringContent("0"), "order");
+            memberEditForm.Add(new StringContent("0"), "revision");
+            var updatedImage = new ByteArrayContent(syntheticImage);
+            updatedImage.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+            memberEditForm.Add(updatedImage, "photo", "replacement.png"); replacement.Content = memberEditForm;
+            await Json(await http.SendAsync(replacement), HttpStatusCode.OK,
+                "admin edits About member and replaces portrait");
+        }
+        using var profilesResponse = await GetWithToken("/api/about-members/admin", adminToken);
+        Check(profilesResponse.StatusCode == HttpStatusCode.OK, "admin reads edited About member profile");
+        var updatedProfiles = (await profilesResponse.Content.ReadFromJsonAsync<JsonArray>())!;
+        var updatedProfile = updatedProfiles.Single(p => p?["id"]?.GetValue<string>() == profileId)!;
+        Check(updatedProfile["name"]!.GetValue<string>() == "Synthetic updated member" &&
+            updatedProfile["district"]!.GetValue<string>() == "Salem" &&
+            updatedProfile["photoUrl"]!.GetValue<string>() != profile["photoUrl"]!.GetValue<string>() &&
+            (await http.GetAsync(profile["photoUrl"]!.GetValue<string>())).StatusCode == HttpStatusCode.NotFound,
+            "admin edit persists and old portrait is no longer public");
+        using var unpublish = new HttpRequestMessage(HttpMethod.Delete, $"/api/about-members/admin/{profileId}");
+        unpublish.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        Check((await http.SendAsync(unpublish)).StatusCode == HttpStatusCode.NoContent &&
+            (await http.GetAsync(updatedProfile["photoUrl"]!.GetValue<string>())).StatusCode == HttpStatusCode.NotFound,
+            "unpublished About member portrait is no longer public");
+    }
+    var seededFirst = await context.AboutMemberProfiles.Find(p => p.SeedKey == "p1.png").SingleAsync();
+    await context.AboutMemberProfiles.UpdateOneAsync(p => p.Id == seededFirst.Id,
+        Builders<AboutMemberProfile>.Update.Set(p => p.Active, false));
+    await AboutMemberSeed.SeedAsync(context, runRoot);
+    Check((await http.GetFromJsonAsync<JsonArray>("/api/about-members"))!.Count == 7,
+        "catalog restart preserves an admin-unpublished profile");
+    using (var officerUpload = new HttpRequestMessage(HttpMethod.Post, "/api/district-officers/admin"))
+    {
+        officerUpload.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var form = new MultipartFormDataContent();
+        form.Add(new StringContent("Synthetic office bearer"), "name"); form.Add(new StringContent("Madurai"), "district");
+        form.Add(new StringContent("Synthetic posting"), "posting"); form.Add(new StringContent("true"), "identityConfirmed");
+        form.Add(new StringContent("true"), "active"); form.Add(new StringContent("0"), "order");
+        var image = new ByteArrayContent(syntheticImage); image.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        form.Add(image, "photo", "synthetic-officer.png"); officerUpload.Content = form;
+        var profile = await Json(await http.SendAsync(officerUpload), HttpStatusCode.OK, "admin publishes synthetic verified district profile");
+        var profileId = profile["id"]!.GetValue<string>();
+        Check((await http.GetAsync(profile["photoUrl"]!.GetValue<string>())).StatusCode == HttpStatusCode.OK &&
+            (await http.GetAsync("/api/district-officers")).StatusCode == HttpStatusCode.OK,
+            "published office bearer photo is served through a safe public API");
+        using var unpublish = new HttpRequestMessage(HttpMethod.Delete, $"/api/district-officers/admin/{profileId}");
+        unpublish.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        Check((await http.SendAsync(unpublish)).StatusCode == HttpStatusCode.NoContent &&
+            (await http.GetAsync(profile["photoUrl"]!.GetValue<string>())).StatusCode == HttpStatusCode.NotFound,
+            "unpublished district profile photo is no longer public");
+    }
     using (var invalidApi = new IsolatedApi(runRoot,
         new Dictionary<string, string?>(settings) { ["Authentication:OtpEnabled"] = "false" }, captured))
     using (var invalidHttp = invalidApi.CreateClient())

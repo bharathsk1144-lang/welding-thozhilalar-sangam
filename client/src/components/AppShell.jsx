@@ -24,7 +24,7 @@ export default function AppShell({ children, admin = false }) {
       </div>
       <header className="topbar">
         <Link to="/" className="brand">
-          <span className="brand-marks"><img src={branding.logo} alt="" className="brand-logo" width="62" height="62" /><img src={branding.flag} alt="Official association flag" className="brand-flag" width="80" height="60" decoding="async" /></span>
+          <span className="brand-marks"><img src={branding.logo} alt="" className="brand-logo" width="62" height="62" /></span>
           <span><strong lang="ta">{branding.nameTamil}</strong><small>{branding.nameEnglish}</small></span>
         </Link>
         <button ref={menuButton} className="menu-toggle" type="button" aria-expanded={menuOpen} aria-controls="main-navigation" onClick={() => setMenuOpen(!menuOpen)}>
@@ -34,10 +34,11 @@ export default function AppShell({ children, admin = false }) {
           <Link to="/about"><span lang="ta">சங்கம் பற்றி</span><small>About us</small></Link>
           <NavLink className={navClass} to="/gallery">Gallery</NavLink>
           <NavLink className={navClass} to="/products">Products</NavLink>
+          <NavLink className={navClass} to="/events-news">Events &amp; News</NavLink>
           <NavLink className={navClass} to="/verify-member"><span lang="ta">உறுப்பினர் சரிபார்ப்பு</span><small>Verify member</small></NavLink>
           <NavLink className={navClass} to="/user-login"><span lang="ta">உறுப்பினர் உள்நுழைவு</span><small>User login</small></NavLink>
           <NavLink className={({ isActive }) => `nav-enrol${isActive ? ' is-active' : ''}`} to="/register"><span lang="ta">உறுப்பினராக இணைக</span><small>New registration <span aria-hidden="true">↗</span></small></NavLink>
-          {admin ? <><NavLink to="/admin/dashboard" className={navClass}>Dashboard</NavLink><NavLink to="/admin/website-content" className={navClass}>Website Content</NavLink></> : <NavLink to="/admin/login" className="nav-admin">Admin</NavLink>}
+          {admin ? <><NavLink to="/admin/dashboard" className={navClass}>Dashboard</NavLink><NavLink to="/admin/website-content" className={navClass}>Website Content</NavLink><NavLink to="/admin/district-content" className={navClass}>District News</NavLink><NavLink to="/admin/district-officers" className={navClass}>District Officers</NavLink><NavLink to="/admin/about-members" className={navClass}>About Members</NavLink></> : <NavLink to="/admin/login" className="nav-admin"><span>Admin</span><img src={branding.flag} alt="Official association flag" className="nav-admin__flag" width="48" height="36" decoding="async" /></NavLink>}
         </nav>
       </header>
       <main id="main-content" tabIndex="-1">{children}</main>

@@ -33,7 +33,8 @@ export default function MyIdCardPage() {
         localStorage.setItem('wtsUser', JSON.stringify({
           userId: result.id,
           phone: result.phoneNumber,
-          memberId: result.memberId
+          memberId: result.memberId,
+          districtContentEditorDistrict: session.districtContentEditorDistrict || ''
         }));
       })
       .catch((err) => {
@@ -148,6 +149,7 @@ export default function MyIdCardPage() {
               <button className="primary" disabled={downloading} onClick={handleDownload}>
                 {downloading ? 'Preparing Download...' : 'Download ID Card'}
               </button>
+              {getUserSession()?.districtContentEditorDistrict && <Link to="/district/editor" className="button-link secondary">District Content Editor</Link>}
               <Link to="/" className="button-link secondary">Back to Home</Link>
               <button className="secondary" onClick={handleLogout}>Logout</button>
             </div>

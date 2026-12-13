@@ -92,6 +92,7 @@ public sealed record UserDetailsDto(
     string DocumentCorrectionRequest = "") : IMemberIdView
 {
     public string Posting { get; set; } = "MEMBER";
+    public string DistrictContentEditorDistrict { get; set; } = string.Empty;
     public DateTime? ApprovalDecidedAt { get; set; }
     public string ApprovalDecidedBy { get; set; } = string.Empty;
     public string AadhaarNumberMasked { get; set; } = string.Empty;
@@ -139,6 +140,7 @@ public sealed record UserLoginResponse(
     string Token,
     DateTime ExpiresAt) : IMemberIdView
 {
+    public string DistrictContentEditorDistrict { get; set; } = string.Empty;
     public string DisplayMemberId { get; set; } = MemberId;
     public string? MemberIdDisplayWarning { get; set; }
 }

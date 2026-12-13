@@ -145,6 +145,8 @@ input[readonly] { background: #eeeae0; color: #59554c; border-style: dashed; cur
 .pass-brand { background: var(--pass-yellow); padding: 16px 14px 12px; border-bottom: 3px solid var(--pass-border); }
 .pass-brand__identity { position: relative; min-height: 64px; display: flex; align-items: center; justify-content: center; }
 .pass-brand img { position: absolute; left: 0; top: 0; height: 54px; width: 54px; object-fit: contain; background: transparent; }
+.pass-brand__identity > img.pass-brand__flag { left: auto; right: 0; top: 4px; width: 48px; height: 48px; }
+.member-pass--front .pass-side-label { display: none; }
 .pass-brand__names { box-sizing: border-box; width: 100%; min-width: 0; padding: 0 58px; text-align: center; overflow-wrap: anywhere; }
 .pass-brand__names strong { display: block; font-size: 14px; line-height: 1.5; color: #50370f; }
 .pass-brand__names > span { display: block; font-size: 10px; font-weight: 800; line-height: 1.35; color: #50370f; margin-bottom: 4px; text-transform: uppercase; }

@@ -2,6 +2,7 @@ import { resolveApiBase } from './baseUrl.js';
 import { notifyStatisticsChanged } from './statistics.js';
 const API_BASE_URL = resolveApiBase(import.meta.env.VITE_API_BASE_URL, window.location);
 export const FILE_BASE_URL = API_BASE_URL.replace(/\/api\/?$/, '');
+export const aboutMemberPhotoUrl = (path) => path?.startsWith('/images/about-members/') ? path : `${FILE_BASE_URL}${path || ''}`;
 
 export function fileUrl(path) {
   if (!path) return '';
@@ -160,6 +161,25 @@ export const api = {
   dashboard: () => request('/dashboard/summary'),
   adminUsers: (district) =>
     district ? request(`/users/by-district/${encodeURIComponent(district)}`) : request('/users'),
+  adminSearchUsers: (query, page, signal) => request(`/admin/users/search?query=${encodeURIComponent(query)}&page=${page}`, { signal, cache: 'no-store' }),
+  publicDistrictPosts: (district = '', page = 1) => request(`/district-content/posts?district=${encodeURIComponent(district)}&page=${page}`),
+  publicDistrictOfficers: () => request('/district-officers'),
+    publicAboutMembers: () => request('/about-members'),
+    adminAboutMembers: () => request('/about-members/admin'),
+    adminSaveAboutMember: (id, form) => { const body = new FormData(); Object.entries(form).forEach(([key, value]) => { if (value !== null && value !== undefined) body.append(key, value); }); return request(id ? `/about-members/admin/${encodeURIComponent(id)}` : '/about-members/admin', { method: id ? 'PUT' : 'POST', body }); },
+    adminUnpublishAboutMember: (id) => request(`/about-members/admin/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  adminDistrictOfficers: () => request('/district-officers/admin'),
+  adminSaveDistrictOfficer: (id, form) => { const body = new FormData(); Object.entries(form).forEach(([key, value]) => { if (value !== null && value !== undefined) body.append(key, value); }); return request(id ? `/district-officers/admin/${encodeURIComponent(id)}` : '/district-officers/admin', { method: id ? 'PUT' : 'POST', body }); },
+  adminUnpublishDistrictOfficer: (id) => request(`/district-officers/admin/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  editorIdentity: (id) => request('/district-content/editor/me', { headers: memberHeaders(id) }),
+  editorPosts: (id) => request('/district-content/editor/posts', { headers: memberHeaders(id) }),
+  editorCreatePost: (id, post) => request('/district-content/editor/posts', { method: 'POST', body: JSON.stringify(post), headers: memberHeaders(id) }),
+  editorEditPost: (id, postId, post) => request(`/district-content/editor/posts/${encodeURIComponent(postId)}`, { method: 'PUT', body: JSON.stringify(post), headers: memberHeaders(id) }),
+  editorAddPhoto: (id, postId, image) => { const body = new FormData(); body.append('image', image); return request(`/district-content/editor/posts/${encodeURIComponent(postId)}/photos`, { method: 'POST', body, headers: memberHeaders(id) }); },
+  adminDistrictPosts: () => request('/district-content/admin/posts'),
+  adminEditDistrictPost: (id, post) => request(`/district-content/admin/posts/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(post) }),
+  adminModerateDistrictPost: (id, decision, revision) => request(`/district-content/admin/posts/${encodeURIComponent(id)}/moderate`, { method: 'PUT', body: JSON.stringify({ decision, revision }) }),
+  adminSetDistrictEditor: (id, enabled) => request(`/admin/users/${encodeURIComponent(id)}/district-editor`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
   adminUserDetails: (id) => request(`/admin/users/${encodeURIComponent(id)}`),
   revealAdminAadhaar: (id, password, signal) => request(`/admin/users/${encodeURIComponent(id)}/aadhaar/reveal`,
     { method: 'POST', body: JSON.stringify({ password }), signal, cache: 'no-store' }),

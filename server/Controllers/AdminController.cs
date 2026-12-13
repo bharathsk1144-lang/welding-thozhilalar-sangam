@@ -6,6 +6,7 @@ using System.Text;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using MongoDB.Bson;
+using MongoDB.Driver;
 using WeldingThozhilalarSangam.Api.DTOs;
 using WeldingThozhilalarSangam.Api.Services;
 using WeldingThozhilalarSangam.Api.Data;
@@ -74,6 +75,19 @@ public sealed class AdminController : ControllerBase
     }
 
     [Authorize(Roles = "Admin")]
+    [HttpGet("users/search")]
+    public async Task<IActionResult> SearchUsers([FromQuery] string? query, [FromQuery] int page = 1)
+    {
+        try
+        {
+            var (items, total) = await _userService.SearchUsersAsync(query ?? string.Empty, page);
+            Response.Headers.CacheControl = "private, no-store";
+            return Ok(new { items, total, page, pageSize = 20 });
+        }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [Authorize(Roles = "Admin")]
     [HttpGet("districts/{district}/approved-id-cards")]
     public async Task<IActionResult> ApprovedIdCards(string district, [FromServices] DistrictService districts)
     {
@@ -133,7 +147,34 @@ public sealed class AdminController : ControllerBase
             user.AadhaarReviewStatus,
             user.DocumentCorrectionRequest) { Posting = PostingPolicy.Display(user.Posting),
                 AadhaarNumberMasked = _aadhaarNumbers.Mask(user.AadhaarNumberCiphertext),
-                ApprovalDecidedAt = user.ApprovalDecidedAt, ApprovalDecidedBy = user.ApprovalDecidedBy }));
+                ApprovalDecidedAt = user.ApprovalDecidedAt, ApprovalDecidedBy = user.ApprovalDecidedBy,
+                DistrictContentEditorDistrict = user.DistrictContentEditorDistrict }));
+    }
+
+    public sealed record DistrictEditorGrantRequest(bool Enabled);
+
+    [Authorize(Roles = "Admin")]
+    [HttpPut("users/{id}/district-editor")]
+    public async Task<IActionResult> SetDistrictEditor(string id, [FromBody] DistrictEditorGrantRequest request)
+    {
+        var member = await _userService.GetByIdAsync(id);
+        if (member is null) return NotFound();
+        if (request.Enabled && (!UserService.IsApproved(member) || string.IsNullOrWhiteSpace(member.District)))
+            return BadRequest(new { message = "Only an approved member with a district can be an editor." });
+        var filter = Builders<UserRegistration>.Filter.Eq(u => u.Id, id) &
+            Builders<UserRegistration>.Filter.Eq(u => u.District, member.District) &
+            Builders<UserRegistration>.Filter.Eq(u => u.VerificationStatus, member.VerificationStatus) &
+            Builders<UserRegistration>.Filter.Eq(u => u.ApprovedAt, member.ApprovedAt);
+        var grantedDistrict = request.Enabled ? member.District : string.Empty;
+        var result = await _mongo.Users.UpdateOneAsync(filter,
+            Builders<UserRegistration>.Update.Set(u => u.DistrictContentEditorDistrict, grantedDistrict));
+        if (result.MatchedCount != 1) return Conflict(new { message = "Member changed. Reload before assigning permission." });
+        await _mongo.DistrictContentAudits.InsertOneAsync(new DistrictContentAudit {
+            ActorId = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty,
+            SubjectId = id, District = member.District,
+            Action = request.Enabled ? "Editor permission granted" : "Editor permission revoked"
+        });
+        return Ok(new { districtContentEditorDistrict = grantedDistrict });
     }
 
     public sealed record AadhaarRevealRequest(string Password);

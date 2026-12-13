@@ -18,7 +18,7 @@ export const createBranding = (env = {}) => Object.freeze({
   youtubeUrl: env.VITE_WTS_YOUTUBE_URL?.trim() || 'https://www.youtube.com/@WeldingThozhilalargalSangam',
   websiteUrl: env.VITE_WTS_WEBSITE_URL?.trim() || 'https://www.weldingthozhilalarsangam.com',
   phone: '8940456060',
-  phoneSecondary: '6374509830',
+  phoneSecondary: '8110868818',
   email: approvedOfficeEmail,
   officeHours: '',
   foundedOn: '',

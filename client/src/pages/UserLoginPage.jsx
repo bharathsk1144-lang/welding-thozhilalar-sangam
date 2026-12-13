@@ -38,10 +38,11 @@ export default function UserLoginPage() {
       localStorage.setItem('wtsUser', JSON.stringify({
         userId: loginResult.userId,
         phone: loginResult.phone,
-        memberId: loginResult.memberId
+        memberId: loginResult.memberId,
+        districtContentEditorDistrict: loginResult.districtContentEditorDistrict
       }));
 
-      navigate('/my-id-card', { replace: true });
+      navigate(loginResult.districtContentEditorDistrict ? '/district/editor' : '/my-id-card', { replace: true });
     } catch (err) {
       setError(err.message || 'Invalid mobile number or password.');
     } finally {

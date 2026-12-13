@@ -18,6 +18,8 @@ public sealed class UserRegistration
     public string PasswordHash { get; set; } = string.Empty;
     public string Location { get; set; } = string.Empty;
     public string Posting { get; set; } = "MEMBER";
+    // Granted by an admin only. Empty means no district content access.
+    public string DistrictContentEditorDistrict { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public DateTime DateOfBirth { get; set; }
     public string BloodGroup { get; set; } = string.Empty;

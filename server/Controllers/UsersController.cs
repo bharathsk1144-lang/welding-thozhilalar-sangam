@@ -180,7 +180,8 @@ public sealed class UsersController : ControllerBase
             user.PhoneNumber,
             user.District,
             session.Token,
-            session.ExpiresAt)));
+            session.ExpiresAt) { DistrictContentEditorDistrict = UserService.IsApproved(user) && user.DistrictContentEditorDistrict == user.District
+                ? user.DistrictContentEditorDistrict : string.Empty }));
     }
 
     [HttpPost("forgot-password/send-otp")]

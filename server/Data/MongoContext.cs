@@ -19,6 +19,10 @@ public sealed class MongoContext
         WebsiteContents = database.GetCollection<WebsiteContent>("WebsiteContents");
         AadhaarRevealAudits = database.GetCollection<AadhaarRevealAudit>("AadhaarRevealAudits");
         BulkIdCardDownloadAudits = database.GetCollection<BulkIdCardDownloadAudit>("BulkIdCardDownloadAudits");
+        DistrictPosts = database.GetCollection<DistrictPost>("DistrictPosts");
+        DistrictContentAudits = database.GetCollection<DistrictContentAudit>("DistrictContentAudits");
+        DistrictOfficerProfiles = database.GetCollection<DistrictOfficerProfile>("DistrictOfficerProfiles");
+        AboutMemberProfiles = database.GetCollection<AboutMemberProfile>("AboutMemberProfiles");
     }
 
     public IMongoCollection<UserRegistration> Users { get; }
@@ -28,6 +32,10 @@ public sealed class MongoContext
     public IMongoCollection<WebsiteContent> WebsiteContents { get; }
     public IMongoCollection<AadhaarRevealAudit> AadhaarRevealAudits { get; }
     public IMongoCollection<BulkIdCardDownloadAudit> BulkIdCardDownloadAudits { get; }
+    public IMongoCollection<DistrictPost> DistrictPosts { get; }
+    public IMongoCollection<DistrictContentAudit> DistrictContentAudits { get; }
+    public IMongoCollection<DistrictOfficerProfile> DistrictOfficerProfiles { get; }
+    public IMongoCollection<AboutMemberProfile> AboutMemberProfiles { get; }
 
     public async Task EnsureIndexesAsync()
     {
@@ -42,5 +50,8 @@ public sealed class MongoContext
         await MobileIndexMigration.EnsureReadyAsync(Users);
         await Users.Indexes.CreateOneAsync(memberIdIndex);
         await Districts.Indexes.CreateOneAsync(districtNameIndex);
+        await DistrictPosts.Indexes.CreateOneAsync(new CreateIndexModel<DistrictPost>(
+            Builders<DistrictPost>.IndexKeys.Ascending(p => p.Status).Ascending(p => p.District).Descending(p => p.EventDate),
+            new CreateIndexOptions { Name = "ix_district_posts_public" }));
     }
 }

@@ -27,6 +27,9 @@ export default function AdminDashboardPage() {
   const [exporting, setExporting] = useState(false);
   const [selectedCardId, setSelectedCardId] = useState('');
   const [bulkProgress, setBulkProgress] = useState(null);
+  const [memberSearch, setMemberSearch] = useState('');
+  const [searchPage, setSearchPage] = useState(1);
+  const [searchState, setSearchState] = useState({ items: [], total: 0, loading: false, error: '' });
   const bulkController = useRef(null);
   const readyCards = users.filter((user) => user.idCardStatus === 'Ready').length;
   const districtApproved = districtFilter ? users.filter((user) => user.idCardStatus === 'Ready' && user.memberId) : [];
@@ -110,6 +113,19 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => () => bulkController.current?.abort(), []);
+
+  useEffect(() => {
+    const query = memberSearch.trim();
+    if (query.length < 2) { setSearchState({ items: [], total: 0, loading: false, error: '' }); return; }
+    const controller = new AbortController();
+    setSearchState((current) => ({ ...current, loading: true, error: '' }));
+    const timer = setTimeout(() => {
+      api.adminSearchUsers(query, searchPage, controller.signal)
+        .then((result) => setSearchState({ items: result.items, total: result.total, loading: false, error: '' }))
+        .catch((err) => { if (!controller.signal.aborted) setSearchState({ items: [], total: 0, loading: false, error: err.message }); });
+    }, 300);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [memberSearch, searchPage]);
 
   useEffect(() => {
     if (location.state?.previewMemberId) {
@@ -307,6 +323,24 @@ export default function AdminDashboardPage() {
                 {exporting ? 'Exporting...' : 'Export Users'}
               </button>
             </div>
+          </div>
+          <div className="member-search">
+            <label htmlFor="admin-member-search"><strong>Search all members</strong></label>
+            <input id="admin-member-search" type="search" value={memberSearch} onChange={(event) => { setMemberSearch(event.target.value); setSearchPage(1); }} placeholder="Mobile number, member name, Member ID or district" autoComplete="off" />
+            {memberSearch.trim().length === 1 && <p role="status">Enter at least two characters.</p>}
+            {searchState.loading && <p role="status">Searching members…</p>}
+            {searchState.error && <p role="alert">Search failed: {searchState.error}</p>}
+            {memberSearch.trim().length >= 2 && !searchState.loading && !searchState.error && <>
+              <p role="status">{searchState.total} matching members</p>
+              <div className="member-search__results">{searchState.items.map((member) => <article key={member.id} className="member-search__row">
+                <ProtectedImage path={member.profilePhotoPath} ownerId={member.id} adminOnly alt={`${member.name} passport photo`} className="pending-avatar" />
+                <div><strong>{member.name}</strong><span>{member.phoneNumber} · {memberIdDisplay(member)}</span></div>
+                <div>{districtLabel(member.district)} · {member.posting || 'MEMBER'}<span>{member.approvalStatus}</span></div>
+                <Link to={`/admin/users/${member.id}`}>View</Link><button type="button" onClick={() => openPreview(member.id)}>Preview ID Card</button>
+              </article>)}</div>
+              {searchState.total === 0 && <p>No members found. Check the mobile number, name, Member ID or district.</p>}
+              {searchState.total > 20 && <div className="member-search__pages"><button type="button" disabled={searchPage === 1} onClick={() => setSearchPage(searchPage - 1)}>Previous</button><span>Page {searchPage} of {Math.ceil(searchState.total / 20)}</span><button type="button" disabled={searchPage * 20 >= searchState.total} onClick={() => setSearchPage(searchPage + 1)}>Next</button></div>}
+            </>}
           </div>
           <div className="district-card-downloads">
             <div><strong>District ID Card downloads</strong><p>{districtFilter ? `${districtApproved.length} approved cards eligible in ${districtLabel(districtFilter)}` : 'Select a district to download approved ID cards.'}</p></div>

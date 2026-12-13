@@ -25,6 +25,7 @@ function CardBrand() {
     <div className="pass-brand__identity">
       <img src={branding.logo} alt="Sangam crest" width="64" height="64" />
       <div className="pass-brand__names"><span>{branding.nameEnglish}</span><strong lang="ta">{branding.nameTamil}</strong></div>
+      <img className="pass-brand__flag" src={branding.flag} alt="Association flag" width="48" height="48" />
     </div>
     <section className="pass-office" aria-label="Organization office address"><p><span>146 C1, Velayudha Nagar, T. Palur Main Road</span><span>Jayankondam, Ariyalur District – 621802</span></p><span>{branding.phone} · {branding.phoneSecondary}</span><span>{branding.email}</span></section>
   </header>;
@@ -101,6 +102,8 @@ async function ready(root) {
   }));
   const badge = root.querySelector('.pass-verified-badge');
   if (badge && (!badge.complete || badge.naturalWidth === 0)) throw new Error('VERIFIED sticker is still loading. Please retry.');
+  const flag = root.querySelector('.pass-brand__flag');
+  if (flag && (!flag.complete || flag.naturalWidth === 0)) throw new Error('Association flag is still loading. Please retry.');
 }
 
 async function renderCardCanvases(root) {

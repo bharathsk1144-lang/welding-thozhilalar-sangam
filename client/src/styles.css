@@ -124,7 +124,10 @@ button:disabled {
 }
 
 .brand-marks { align-items: center; display: flex; flex: 0 0 auto; gap: 7px; }
-.brand-flag { display: block; flex: 0 0 auto; height: 60px; object-fit: contain; width: 80px; }
+.topnav .nav-admin { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.nav-admin__flag { display: block; width: 42px; height: 32px; object-fit: contain; transform-origin: left center; animation: wts-flag-wave 3.2s ease-in-out infinite; }
+@keyframes wts-flag-wave { 0%, 100% { transform: perspective(180px) rotateY(-7deg) skewY(0deg); } 50% { transform: perspective(180px) rotateY(11deg) skewY(-2deg); } }
+@media (prefers-reduced-motion: reduce) { .nav-admin__flag { animation: none; transform: none; } }
 
 .brand-logo {
   background: #ffffff;
@@ -147,6 +150,37 @@ button:disabled {
 .leadership-card__copy h3 { margin: 10px 0 4px; color: #4a2608; font-size: clamp(20px, 2vw, 26px); }
 .leadership-card__copy p { margin: 0; color: #7c3d12; font-weight: 700; }
 .district-card-downloads { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 18px 0; padding: 16px; border: 1px solid #e6c677; border-radius: 16px; background: #fff9e8; }
+.member-search { display: grid; gap: 10px; margin-top: 18px; padding: 16px; border: 1px solid #e6c677; border-radius: 16px; background: #fff9e8; }
+.member-search > input { width: 100%; }
+.member-search__results { display: grid; gap: 8px; }
+.member-search__row { display: grid; grid-template-columns: 48px minmax(130px, 1fr) minmax(130px, 1fr) auto auto; align-items: center; gap: 12px; padding: 9px; background: white; border-radius: 10px; }
+.member-search__row div span { display: block; color: #715b35; font-size: .85rem; }
+.member-search__pages { display: flex; align-items: center; gap: 10px; }
+.district-news__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; margin-top: 24px; }
+.district-news__card { overflow: hidden; min-width: 0; }
+.district-news__card > img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: contain; background: #fff8e5; }
+.district-news__card p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.district-news__photos { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 10px; }
+.district-news__photos img { max-width: 120px; max-height: 100px; object-fit: contain; }
+.district-editor__layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 24px; align-items: start; }
+.district-editor__post { display: grid; gap: 6px; padding: 12px; margin-block: 10px; }
+.district-editor-grant { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 20px; }
+.district-moderation__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.district-moderation__edit { max-width: 680px; margin-top: 24px; padding: 18px; }
+.district-officers__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-top: 22px; }
+.about-members__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; margin-top: 22px; }
+.about-members__heading-en { font-size: .68em; }
+.about-members .leadership-card__portrait { aspect-ratio: 3 / 4; }
+.about-members .leadership-card__copy { overflow-wrap: anywhere; }
+@media (max-width: 1050px) { .about-members__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .about-members__grid { grid-template-columns: 1fr; max-width: 440px; margin-inline: auto; } }
+.district-officers-admin__thumb { width: 80px; height: 80px; object-fit: contain; }
+@media (max-width: 760px) { .district-officers__grid { grid-template-columns: 1fr; } }
+.registration-full-rules { margin-bottom: 16px; }
+.registration-full-rules summary { cursor: pointer; font-weight: 750; color: #7c3d12; }
+@media (max-width: 900px) { .district-news__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .district-news__grid, .district-editor__layout { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .member-search__row { grid-template-columns: 48px minmax(0, 1fr); } .member-search__row > :nth-child(n+3) { grid-column: 2; } }
 .district-card-downloads > div { flex: 1 1 220px; }
 .district-card-downloads p { margin: 4px 0 0; }
 .district-card-downloads select { min-width: 0; max-width: 100%; flex: 1 1 200px; }
@@ -1603,7 +1637,7 @@ figcaption {
     width: 50px;
   }
 
-  .brand-flag { height: 43px; width: 58px; }
+  .nav-admin__flag { width: 36px; height: 28px; }
 
   .topnav {
     display: grid;
