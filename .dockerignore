@@ -22,3 +22,5 @@ server/appsettings*.json
 **/*.pfx
 **/*.key
 **/*manifest*.json
+# Public, client-approved About catalog required by the read-only API.
+!server/Assets/AboutMembers/manifest.json
