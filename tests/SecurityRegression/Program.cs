@@ -83,11 +83,11 @@ try
 {
     Check(namedDatabase is not null || dbName.StartsWith("WTS_SecurityTests_", StringComparison.Ordinal), "test database safety guard");
     var aboutManifest = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(runRoot, "Assets", "AboutMembers", "manifest.json")))!.AsArray();
-    var aboutSeeded = await AboutMemberSeed.SeedAsync(context, runRoot);
-    Check(aboutSeeded && await context.AboutMemberProfiles.CountDocumentsAsync(_ => true) == 8 &&
+    var aboutDefaults = AboutMemberSeed.LoadDefaults(runRoot);
+    Check(aboutDefaults.Count == 8 && await context.AboutMemberProfiles.CountDocumentsAsync(_ => true) == 0 &&
         Enumerable.Range(0, 6).All(index => aboutManifest[index]?["district"] is null) &&
         aboutManifest[6]?["district"]?.GetValue<string>() == "சேலம்" && aboutManifest[7]?["district"] is null,
-        "all eight verified portraits seed with optional districts");
+        "all eight verified portraits load without database writes and with optional districts");
     await ReadinessChecks.Run(Check);
     foreach (var phone in new[] { "9876543210", "+919876543210", "919876543210", " 9876543210 " })
         Check(MobileNumber.Normalize(phone) == "9876543210", $"normalization {phone}");
@@ -257,13 +257,17 @@ try
             aboutCatalog[index]?["district"]?.ToJsonString() == aboutManifest[index]?["district"]?.ToJsonString() &&
             aboutCatalog[index]?["photoUrl"]?.GetValue<string>() == $"/images/about-members/p{index + 1}.png"),
         "public About catalog preserves all eight verified photo, name, posting and district mappings");
-    var temporarilyMissing = await context.AboutMemberProfiles.Find(p => p.SeedKey == "p8.png").SingleAsync();
-    await context.AboutMemberProfiles.DeleteOneAsync(p => p.Id == temporarilyMissing.Id);
-    Check((await http.GetFromJsonAsync<JsonArray>("/api/about-members"))!.Count == 0,
-        "partially imported About catalog does not publish an incomplete batch");
+    Check(await context.AboutMemberProfiles.CountDocumentsAsync(_ => true) == 0,
+        "public About catalog requires no production database import");
+    var partialProfile = aboutDefaults[7];
+    partialProfile.Active = false;
+    await context.AboutMemberProfiles.InsertOneAsync(partialProfile);
+    Check((await http.GetFromJsonAsync<JsonArray>("/api/about-members"))!.Count == 7,
+        "stored admin unpublishing overrides the verified default without hiding other portraits");
+    await context.AboutMemberProfiles.DeleteOneAsync(p => p.Id == partialProfile.Id);
     Check(await AboutMemberSeed.SeedAsync(context, runRoot) &&
         (await http.GetFromJsonAsync<JsonArray>("/api/about-members"))!.Count == 8,
-        "complete About catalog publishes with optional districts");
+        "optional explicit import remains safe in the isolated database");
     Check((await http.GetAsync("/health/live")).IsSuccessStatusCode && (await http.GetAsync("/health/ready")).IsSuccessStatusCode, "health liveness/readiness are safe aggregates");
     using (var hardened = await testHttp.GetAsync("/health/live"))
     {
@@ -1225,6 +1229,26 @@ try
     await AboutMemberSeed.SeedAsync(context, runRoot);
     Check((await http.GetFromJsonAsync<JsonArray>("/api/about-members"))!.Count == 7,
         "catalog restart preserves an admin-unpublished profile");
+    var virtualDefault = await context.AboutMemberProfiles.Find(p => p.SeedKey == "p8.png").SingleAsync();
+    await context.AboutMemberProfiles.DeleteOneAsync(p => p.Id == virtualDefault.Id);
+    Check((await http.GetFromJsonAsync<JsonArray>("/api/about-members"))!.Count == 7,
+        "missing stored profile is served from the verified manifest without importing data");
+    using (var virtualEdit = new HttpRequestMessage(HttpMethod.Put, $"/api/about-members/admin/{virtualDefault.Id}"))
+    {
+        virtualEdit.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        var form = new MultipartFormDataContent();
+        form.Add(new StringContent(virtualDefault.Name), "name");
+        form.Add(new StringContent("Synthetic admin-edited responsibility"), "posting");
+        form.Add(new StringContent("true"), "identityConfirmed");
+        form.Add(new StringContent("true"), "active");
+        form.Add(new StringContent("8"), "order");
+        form.Add(new StringContent("0"), "revision");
+        virtualEdit.Content = form;
+        Check((await http.SendAsync(virtualEdit)).StatusCode == HttpStatusCode.OK &&
+            (await context.AboutMemberProfiles.Find(p => p.Id == virtualDefault.Id).SingleAsync()).Posting ==
+                "Synthetic admin-edited responsibility",
+            "admin can edit a manifest-only profile, creating a scoped content override");
+    }
     using (var officerUpload = new HttpRequestMessage(HttpMethod.Post, "/api/district-officers/admin"))
     {
         officerUpload.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);

@@ -22,7 +22,7 @@ a:hover { color: var(--antique-gold); }
 .association-strip a { color: var(--gold); white-space: nowrap; }
 .sangam-theme .topbar { background: #fffdf8; border-bottom: 1px solid var(--line); box-shadow: none; min-height: 100px; padding: 16px max(24px, calc((100vw - 1280px) / 2)); gap: 20px; flex-direction: row; align-items: center; }
 .sangam-theme .brand { color: var(--ink); gap: 12px; }
-.sangam-theme .brand-logo { width: 62px; height: 62px; border: 0; border-radius: 4px; padding: 0; background: transparent; object-fit: contain; }
+.sangam-theme .brand-logo { width: 62px; height: 62px; border: 0; border-radius: 50%; padding: 0; background: transparent; object-fit: contain; }
 .sangam-theme .brand strong { font-size: 17px; line-height: 1.7; max-width: 300px; }
 .sangam-theme .brand small { font-size: 10px; color: #666157; letter-spacing: .35px; }
 .sangam-theme .topnav { gap: 8px; flex-wrap: nowrap; }

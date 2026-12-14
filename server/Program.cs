@@ -208,7 +208,6 @@ using (var scope = app.Services.CreateScope())
         throw new InvalidOperationException($"Mobile migration required. Review {reportPath}; run --migrate-mobile only with all writers stopped.");
     }
     await mongoContext.EnsureIndexesAsync();
-    await AboutMemberSeed.SeedAsync(mongoContext, app.Environment.ContentRootPath);
 
     var districts = scope.ServiceProvider.GetRequiredService<DistrictService>();
     await districts.SeedTamilNaduDistrictsAsync();

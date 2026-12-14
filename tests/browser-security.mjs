@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, readFile, readdir } from 'node:fs/promises';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 
 // The fixture is created by SecurityRegression in a random, isolated database.
@@ -166,24 +167,50 @@ try {
     (Buffer.from(bytes).toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length === 2));
   console.log('PASS browser 50-card district ZIP contains 50 two-page PDFs');
 
+  await command('Emulation.setDeviceMetricsOverride', { width: 1365, height: 900, deviceScaleFactor: 1, mobile: false });
+  await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await command('Page.navigate', { url: `${origin}/` });
   await until(() => evaluate("document.querySelectorAll('.leadership-card img').length === 3"), 'public leadership portraits');
   const officers = await evaluate("[...document.querySelectorAll('.leadership-card')].map(card => ({ name: card.querySelector('h3')?.textContent, role: card.querySelector('p')?.textContent, image: card.querySelector('img')?.getAttribute('src') }))");
   assert.deepEqual(officers.map(({ role }) => role), ['மாநில தலைவர்', 'மாநில பொதுச் செயலாளர்', 'மாநில பொருளாளர்']);
   assert.deepEqual(officers.map(({ image }) => image), ['/images/officers/state-president.png', '/images/officers/state-general-secretary.png', '/images/officers/state-treasurer.png']);
-  const flagPlacement = await evaluate("(() => { const logo = document.querySelector('.brand-logo').getBoundingClientRect(); const admin = document.querySelector('.nav-admin').getBoundingClientRect(); const flag = document.querySelector('.nav-admin__flag'); const motion = getComputedStyle(flag).animationName; return { moved: flag.closest('.nav-admin') !== null && flag.getBoundingClientRect().left >= admin.left, removedFromBrand: !document.querySelector('.brand .brand-flag'), animated: motion === 'wts-flag-wave' || (matchMedia('(prefers-reduced-motion: reduce)').matches && motion === 'none'), logoVisible: logo.width > 0 }; })()");
-  assert.ok(flagPlacement.moved && flagPlacement.removedFromBrand && flagPlacement.animated && flagPlacement.logoVisible);
+  const flagPlacement = await evaluate("(() => { const logo = document.querySelector('.brand-logo').getBoundingClientRect(); const admin = document.querySelector('.nav-admin').getBoundingClientRect(); const flag = document.querySelector('.nav-admin__flag-wave'); return { moved: flag.closest('.nav-admin') !== null && flag.getBoundingClientRect().left >= admin.left, removedFromBrand: !document.querySelector('.brand .brand-flag'), cloth: flag.querySelectorAll('.nav-admin__flag-segment').length === 16 && getComputedStyle(flag.querySelector('.nav-admin__flag-segment')).animationName === 'wts-cloth-ripple', logoVisible: logo.width > 0 && getComputedStyle(document.querySelector('.brand-logo')).borderRadius === '50%' }; })()");
+  assert.ok(flagPlacement.moved && flagPlacement.removedFromBrand && flagPlacement.cloth && flagPlacement.logoVisible,
+    `header placement and cloth filter: ${JSON.stringify(flagPlacement)}`);
+  const flagClip = await evaluate("(() => { const r = document.querySelector('.nav-admin__flag-wave').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, scale: 3 }; })()");
+  const wavingBefore = (await command('Page.captureScreenshot', { format: 'png', clip: flagClip })).data;
+  await delay(800);
+  const wavingAfter = (await command('Page.captureScreenshot', { format: 'png', clip: flagClip })).data;
+  await writeFile(path.join(output, 'flag-before.png'), Buffer.from(wavingBefore, 'base64'));
+  await writeFile(path.join(output, 'flag-after.png'), Buffer.from(wavingAfter, 'base64'));
+  assert.notEqual(createHash('sha256').update(wavingBefore).digest('hex'), createHash('sha256').update(wavingAfter).digest('hex'), 'flag artwork visibly deforms over time');
   await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-  assert.equal(await evaluate("getComputedStyle(document.querySelector('.nav-admin__flag')).animationName"), 'none');
+  assert.ok(await evaluate("getComputedStyle(document.querySelector('.nav-admin__flag-wave')).display === 'none' && getComputedStyle(document.querySelector('.nav-admin__flag-static')).display !== 'none'"));
   await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   for (const width of [320, 375]) {
     await command('Emulation.setDeviceMetricsOverride', { width, height: 740, deviceScaleFactor: 1, mobile: true });
     assert.ok(await evaluate("[...document.querySelectorAll('.leadership-card')].every(card => card.getBoundingClientRect().width <= innerWidth)"));
     await evaluate("document.querySelector('.menu-toggle')?.click()");
-    assert.ok(await evaluate("document.querySelector('.nav-admin__flag').getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth"));
+    assert.ok(await evaluate("document.querySelector('.nav-admin__flag-wave').getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth"));
     await evaluate("document.querySelector('.menu-toggle')?.click()");
   }
   await command('Emulation.clearDeviceMetricsOverride');
+  await command('Emulation.setDeviceMetricsOverride', { width: 1365, height: 900, deviceScaleFactor: 1, mobile: false });
+  await command('Page.navigate', { url: `${origin}/about` });
+  await until(() => evaluate("document.querySelectorAll('.about-members__grid .leadership-card img').length === 8"), 'eight approved About cards');
+  for (let index = 0; index < 8; index++) {
+    await evaluate(`document.querySelectorAll('.about-members__grid img')[${index}].scrollIntoView({ block: 'center' })`);
+    await until(() => evaluate(`document.querySelectorAll('.about-members__grid img')[${index}].complete && document.querySelectorAll('.about-members__grid img')[${index}].naturalWidth > 0`), `approved About photo ${index + 1}`);
+  }
+  const manifest = JSON.parse(readFileSync(path.join(fixture.root, 'server/Assets/AboutMembers/manifest.json'), 'utf8'));
+  const cards = await evaluate("[...document.querySelectorAll('.about-members__grid .leadership-card')].map(card => ({ name: card.querySelector('h3').textContent, posting: card.querySelector('.leadership-card__copy p').textContent, district: card.querySelectorAll('.leadership-card__copy p')[1]?.textContent || null, photo: card.querySelector('img').getAttribute('src'), loaded: card.querySelector('img').naturalWidth > 0 }))");
+  assert.deepEqual(cards.map(({ name, posting, district, photo, loaded }) => ({ name, posting, district, photo, loaded })),
+    manifest.map(member => ({ name: member.name, posting: member.posting, district: member.district, photo: `/images/about-members/${member.photo}`, loaded: true })));
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.about-members__grid')).gridTemplateColumns.split(' ').length"), 4);
+  await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 850, deviceScaleFactor: 1, mobile: true });
+  assert.ok(await evaluate("getComputedStyle(document.querySelector('.about-members__grid')).gridTemplateColumns.split(' ').length === 1 && document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.about-members__grid img')].every(img => img.naturalWidth > 0)"));
+  await command('Emulation.clearDeviceMetricsOverride');
+  console.log('PASS browser all eight verified About portraits load on desktop and mobile');
   console.log('PASS browser leadership portraits, identities and mobile layout');
 } finally {
   socket?.close();

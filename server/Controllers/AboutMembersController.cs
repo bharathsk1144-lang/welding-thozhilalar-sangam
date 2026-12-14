@@ -12,7 +12,7 @@ namespace WeldingThozhilalarSangam.Api.Controllers;
 
 [ApiController]
 [Route("api/about-members")]
-public sealed class AboutMembersController(MongoContext db, IPrivateUploadStorage uploads) : ControllerBase
+public sealed class AboutMembersController(MongoContext db, IPrivateUploadStorage uploads, IWebHostEnvironment environment) : ControllerBase
 {
     public sealed class ProfileRequest
     {
@@ -50,14 +50,21 @@ public sealed class AboutMembersController(MongoContext db, IPrivateUploadStorag
             SubjectId = subject, Action = action, District = district ?? string.Empty
         });
 
+    private async Task<List<AboutMemberProfile>> AllProfilesAsync()
+    {
+        var defaults = AboutMemberSeed.LoadDefaults(environment.ContentRootPath);
+        var stored = await db.AboutMemberProfiles.Find(_ => true).ToListAsync();
+        var byId = stored.ToDictionary(profile => profile.Id);
+        var defaultIds = defaults.Select(profile => profile.Id).ToHashSet();
+        return defaults.Select(profile => byId.GetValueOrDefault(profile.Id) ?? profile)
+            .Concat(stored.Where(profile => !defaultIds.Contains(profile.Id)))
+            .OrderBy(profile => profile.Order).ThenBy(profile => profile.Name).ToList();
+    }
+
     [HttpGet]
     public async Task<IActionResult> PublicProfiles()
     {
-        var profiles = await db.AboutMemberProfiles.Find(p => p.Active)
-            .SortBy(p => p.Order).ThenBy(p => p.Name).Limit(100).ToListAsync();
-        var seededCount = await db.AboutMemberProfiles.CountDocumentsAsync(p => p.SeedKey != null);
-        if (seededCount is > 0 and < 8) profiles = profiles.Where(p => p.SeedKey is null).ToList();
-        return Ok(profiles.Select(View));
+        return Ok((await AllProfilesAsync()).Where(profile => profile.Active).Take(100).Select(View));
     }
 
     [HttpGet("images/{name}")]
@@ -75,7 +82,7 @@ public sealed class AboutMembersController(MongoContext db, IPrivateUploadStorag
     [HttpGet("admin")]
     public async Task<IActionResult> AdminProfiles()
     {
-        var profiles = await db.AboutMemberProfiles.Find(_ => true).SortBy(p => p.Order).ToListAsync();
+        var profiles = await AllProfilesAsync();
         Response.Headers.CacheControl = "private, no-store";
         return Ok(profiles.Select(View));
     }
@@ -106,7 +113,31 @@ public sealed class AboutMembersController(MongoContext db, IPrivateUploadStorag
         var error = await ValidateAsync(request, false);
         if (error is not null) return BadRequest(new { message = error });
         var current = await db.AboutMemberProfiles.Find(p => p.Id == objectId).FirstOrDefaultAsync();
-        if (current is null) return NotFound();
+        if (current is null)
+        {
+            var original = AboutMemberSeed.LoadDefaults(environment.ContentRootPath).FirstOrDefault(p => p.Id == objectId);
+            if (original is null) return NotFound();
+            if (request.Revision != 0) return Conflict(new { message = "Profile changed. Reload and review before saving." });
+            var initialPath = request.Photo is null ? original.PhotoPath :
+                await uploads.SaveAsync(request.Photo, "about-member", HttpContext.RequestAborted);
+            var firstEdit = new AboutMemberProfile { Id = objectId, SeedKey = original.SeedKey,
+                Name = request.Name.Trim(), Posting = request.Posting.Trim(),
+                District = string.IsNullOrWhiteSpace(request.District) ? null : request.District.Trim(),
+                PhotoPath = initialPath, Active = request.Active, Order = request.Order, Revision = 1 };
+            try { await db.AboutMemberProfiles.InsertOneAsync(firstEdit); }
+            catch (MongoWriteException ex) when (ex.WriteError.Category == ServerErrorCategory.DuplicateKey)
+            {
+                if (initialPath != original.PhotoPath) await uploads.DeleteAsync(initialPath);
+                return Conflict(new { message = "Profile changed. Reload and review before saving." });
+            }
+            catch
+            {
+                if (initialPath != original.PhotoPath) await uploads.DeleteAsync(initialPath);
+                throw;
+            }
+            await AuditAsync(id, "Updated About member profile", firstEdit.District);
+            return Ok(new { revision = firstEdit.Revision });
+        }
         var newPath = request.Photo is null ? current.PhotoPath :
             await uploads.SaveAsync(request.Photo, "about-member", HttpContext.RequestAborted);
         var update = Builders<AboutMemberProfile>.Update.Set(p => p.Name, request.Name.Trim())
@@ -132,7 +163,20 @@ public sealed class AboutMembersController(MongoContext db, IPrivateUploadStorag
     {
         if (!ObjectId.TryParse(id, out var objectId)) return BadRequest(new { message = "Invalid profile ID." });
         var current = await db.AboutMemberProfiles.Find(p => p.Id == objectId).FirstOrDefaultAsync();
-        if (current is null) return NotFound();
+        if (current is null)
+        {
+            var original = AboutMemberSeed.LoadDefaults(environment.ContentRootPath).FirstOrDefault(p => p.Id == objectId);
+            if (original is null) return NotFound();
+            original.Active = false;
+            original.Revision = 1;
+            try { await db.AboutMemberProfiles.InsertOneAsync(original); }
+            catch (MongoWriteException ex) when (ex.WriteError.Category == ServerErrorCategory.DuplicateKey)
+            {
+                return Conflict(new { message = "Profile changed. Reload and review before unpublishing." });
+            }
+            await AuditAsync(id, "Unpublished About member profile", original.District);
+            return NoContent();
+        }
         await db.AboutMemberProfiles.UpdateOneAsync(p => p.Id == objectId,
             Builders<AboutMemberProfile>.Update.Set(p => p.Active, false).Inc(p => p.Revision, 1));
         await AuditAsync(id, "Unpublished About member profile", current.District);
