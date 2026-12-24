@@ -9,7 +9,7 @@ export const officeBearers = Object.freeze([
 
 export const createBranding = (env = {}) => Object.freeze({
   logo: '/wts-logo-client-transparent.png',
-  flag: '/images/wts-association-flag.png',
+  flag: '/images/wts-official-flag-artwork.png',
   nameTamil: 'வெல்டிங் தொழிலாளர்கள் சங்கம்',
   nameEnglish: 'Welding Thozhilalar Sangam',
   officeAddress: env.VITE_WTS_OFFICE_ADDRESS?.trim() || '146 C1, Velayudha Nagar, T. Palur Main Road\nJayankondam, Ariyalur District – 621802',

@@ -12,6 +12,12 @@ test('branding uses the exact supplied client logo and matching favicon', () => 
   assert.ok(readFileSync(new URL('../../index.html', import.meta.url), 'utf8').includes(`type="image/png" href="${branding.logo}"`));
 });
 
+test('header and ID card share the exact newly supplied flag artwork', () => {
+  assert.equal(branding.flag, '/images/wts-official-flag-artwork.png');
+  const flag = readFileSync(new URL(`../../public${branding.flag}`, import.meta.url));
+  assert.equal(createHash('sha256').update(flag).digest('hex'), '51c77c5c10df70925f10333af86462c7f890adbf9ad0922ef0d0e6518294c19e');
+});
+
 test('card contact defaults use all four client-confirmed values without inventing profile links', () => {
   assert.deepEqual(organizationContactRows(createBranding()), [
     { label: 'Instagram', value: '@welding_thozhilalargal_sangam' },

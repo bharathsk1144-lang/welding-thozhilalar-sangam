@@ -26,6 +26,10 @@ assert.equal(catalog.length, 8, 'public API serves eight profiles');
 assert.deepEqual(catalog.map(({ name, posting, district, photoUrl }) => ({ name, posting, district, photoUrl })),
   manifest.map(member => ({ name: member.name, posting: member.posting, district: member.district,
     photoUrl: `/images/about-members/${member.photo}` })));
+const flagResponse = await fetch(`${site}/images/wts-official-flag-artwork.png`);
+assert.equal(flagResponse.status, 200, 'new official flag is deployed');
+assert.equal(createHash('sha256').update(Buffer.from(await flagResponse.arrayBuffer())).digest('hex'),
+  createHash('sha256').update(readFileSync(path.join(root, 'client/public/images/wts-official-flag-artwork.png'))).digest('hex'));
 for (const member of manifest) {
   const response = await fetch(`${site}/images/about-members/${member.photo}`);
   assert.equal(response.status, 200, `${member.photo} is deployed`);
@@ -67,10 +71,10 @@ try {
   await command('Emulation.setDeviceMetricsOverride', { width: 1365, height: 900, deviceScaleFactor: 1, mobile: false });
   await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await command('Page.navigate', { url: site });
-  await until(() => evaluate("document.querySelector('.nav-admin__flag-wave') !== null && document.querySelectorAll('.leadership-card img').length === 3"), 'live header and leadership');
-  const header = await evaluate("(() => { const logo = document.querySelector('.brand-logo'); const flag = document.querySelector('.nav-admin__flag-wave'); const r = flag.getBoundingClientRect(); return { logo: logo.getBoundingClientRect().toJSON(), flag: r.toJSON(), admin: document.querySelector('.nav-admin').getBoundingClientRect().toJSON(), radius: getComputedStyle(logo).borderRadius, segments: flag.querySelectorAll('.nav-admin__flag-segment').length, login: document.querySelector('.nav-admin').getAttribute('href') }; })()");
+  await until(() => evaluate("document.querySelector('.header-flag__canvas') !== null && document.querySelectorAll('.leadership-card img').length === 3"), 'live header and leadership');
+  const header = await evaluate("(() => { const logo = document.querySelector('.brand-logo'); const flag = document.querySelector('.header-flag__canvas'); const r = flag.getBoundingClientRect(); return { logo: logo.getBoundingClientRect().toJSON(), flag: r.toJSON(), admin: document.querySelector('.nav-admin').getBoundingClientRect().toJSON(), radius: getComputedStyle(logo).borderRadius, login: document.querySelector('.nav-admin').getAttribute('href') }; })()");
   assert.ok(header.logo.width > 0 && header.logo.x < header.flag.x && header.flag.width > 0 &&
-    header.flag.x >= header.admin.x && header.radius === '50%' && header.segments === 16 && header.login === '/admin/login');
+    header.flag.x >= header.admin.right && header.radius === '50%' && header.login === '/admin/login');
   const clip = { x: header.flag.x, y: header.flag.y, width: header.flag.width, height: header.flag.height, scale: 3 };
   const before = (await command('Page.captureScreenshot', { format: 'png', clip })).data;
   await pause(800);
@@ -79,7 +83,7 @@ try {
   await writeFile(path.join(output, 'flag-after.png'), Buffer.from(after, 'base64'));
   assert.notEqual(before, after, 'live flag visibly waves');
   await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-  assert.ok(await evaluate("getComputedStyle(document.querySelector('.nav-admin__flag-wave')).display === 'none' && getComputedStyle(document.querySelector('.nav-admin__flag-static')).display !== 'none'"));
+  assert.ok(await evaluate("getComputedStyle(document.querySelector('.header-flag__canvas')).display === 'none' && getComputedStyle(document.querySelector('.header-flag__still')).display !== 'none'"));
   await command('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
   await command('Page.navigate', { url: `${site}/about` });
   await until(() => evaluate("document.querySelectorAll('.about-members__grid img').length === 8"), 'live About cards');
@@ -93,11 +97,15 @@ try {
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.about-members__grid')).gridTemplateColumns.split(' ').length"), 4);
   await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 850, deviceScaleFactor: 1, mobile: true });
   assert.ok(await evaluate("getComputedStyle(document.querySelector('.about-members__grid')).gridTemplateColumns.split(' ').length === 1 && document.documentElement.scrollWidth <= innerWidth"));
+  await command('Page.navigate', { url: `${site}/gallery` });
+  await until(() => evaluate("document.querySelectorAll('.gallery-member-card').length === 8"), 'eight live gallery portraits');
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.gallery-member-card')].map(card => ({ name: card.querySelector('h2').textContent, posting: card.querySelector('p').textContent, photo: card.querySelector('img').getAttribute('src') }))"),
+    manifest.map(member => ({ name: member.name, posting: member.posting, photo: `/images/about-members/${member.photo}` })));
+  assert.ok(await evaluate("![...document.querySelectorAll('.website-items article')].some(card => /T \\. பாலசுப்பிரமணியன்|A \\. முரளிதரன்|K \\. சங்கர்/.test(card.textContent))"), 'old three gallery photos are absent');
   await command('Page.navigate', { url: site });
   await until(() => evaluate("document.querySelector('.menu-toggle') !== null"), 'mobile header');
-  await evaluate("document.querySelector('.menu-toggle').click(); document.querySelector('.nav-admin__flag-wave').scrollIntoView({ block: 'center' })");
-  assert.ok(await evaluate("document.querySelector('.nav-admin__flag-wave').getBoundingClientRect().width > 0 && document.querySelector('.nav-admin__flag-wave').getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth"));
-  const mobileClip = await evaluate("(() => { const r = document.querySelector('.nav-admin__flag-wave').getBoundingClientRect(); return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height, scale: 3 }; })()");
+  assert.ok(await evaluate("document.querySelector('.header-flag__canvas').getBoundingClientRect().width > 0 && document.querySelector('.header-flag__canvas').getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth"));
+  const mobileClip = await evaluate("(() => { const r = document.querySelector('.header-flag__canvas').getBoundingClientRect(); return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height, scale: 3 }; })()");
   const mobileBefore = (await command('Page.captureScreenshot', { format: 'png', clip: mobileClip })).data;
   await pause(800);
   const mobileAfter = (await command('Page.captureScreenshot', { format: 'png', clip: mobileClip })).data;

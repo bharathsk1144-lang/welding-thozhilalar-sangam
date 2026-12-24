@@ -166,6 +166,20 @@ function assertBadgePixels(raster, geometry) {
   }
   assert.ok(green >= 20, `VERIFIED artwork has visible green pixels outside the photo in the export (${green})`);
 }
+
+function assertFlagPixels(raster, geometry) {
+  const { x, y, width, height } = geometry.flag;
+  let red = 0, yellow = 0;
+  for (let row = Math.ceil(y * 2); row < Math.floor((y + height) * 2); row++) {
+    for (let col = Math.ceil(x * 2); col < Math.floor((x + width) * 2); col++) {
+      const index = (row * raster.width + col) * raster.channels;
+      const [r, g, b] = raster.data.subarray(index, index + 3);
+      if (r > 130 && g < 110 && b < 100) red++;
+      if (r > 170 && g > 130 && b < 100) yellow++;
+    }
+  }
+  assert.ok(red > 40 && yellow > 40, `official red/yellow flag appears in export (${red} red, ${yellow} yellow pixels)`);
+}
 function qrDestination(raster) {
   const rgba = new Uint8ClampedArray(raster.width * raster.height * 4);
   for (let pixel = 0; pixel < raster.width * raster.height; pixel++) {
@@ -244,8 +258,9 @@ try {
           const front = document.querySelector('.card-pair--export [data-card-side=front]');
           const badge = front.querySelector('.pass-verified-badge')?.getBoundingClientRect();
           const photo = front.querySelector('.pass-portrait').getBoundingClientRect();
+          const flag = front.querySelector('.pass-brand__flag-frame').getBoundingClientRect();
           const frontBounds = front.getBoundingClientRect();
-          window.__exportGeometry = { badge: badge && { x: badge.x-frontBounds.x, y: badge.y-frontBounds.y, width: badge.width, height: badge.height }, photoRight: photo.right-frontBounds.x, icons: [...back.querySelectorAll('.pass-contact-icon')].map(icon => {
+          window.__exportGeometry = { flag: { x: flag.x-frontBounds.x, y: flag.y-frontBounds.y, width: flag.width, height: flag.height }, badge: badge && { x: badge.x-frontBounds.x, y: badge.y-frontBounds.y, width: badge.width, height: badge.height }, photoRight: photo.right-frontBounds.x, icons: [...back.querySelectorAll('.pass-contact-icon')].map(icon => {
             const r = icon.getBoundingClientRect(); return { label: icon.getAttribute('aria-label'), x:r.x-bounds.x, y:r.y-bounds.y, width:r.width, height:r.height };
           }), content: [
             [0, '.pass-brand__names', 'Official names'], [0, '.pass-office p', 'Front office address'],
@@ -280,7 +295,9 @@ try {
     ]);
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.pass-office > span')].map(node => node.textContent)"),
       ['8940456060 · 8110868818', 'weldingthozhilargalsangam@gmail.com']);
-    assert.ok(await evaluate("document.querySelector('.member-pass--front .pass-brand__flag')?.getAttribute('src') === '/images/wts-association-flag.png'"), 'official flag appears on the front of the ID Card');
+    assert.ok(await evaluate("document.querySelector('.member-pass--front .pass-brand__flag')?.getAttribute('src') === '/images/wts-official-flag-artwork.png'"), 'official flag appears on the front of the ID Card');
+    assert.ok(await until(() => evaluate("document.querySelector('.member-pass--front .pass-brand__flag')?.naturalWidth > 0"), 'ID card flag loads'));
+    assert.ok(await evaluate("(() => { const flag = document.querySelector('.member-pass--front .pass-brand__flag-frame').getBoundingClientRect(); const card = document.querySelector('.member-pass--front').getBoundingClientRect(); return flag.right <= card.right && flag.left > card.left + card.width / 2 && flag.top < card.top + 90; })()"), 'flag is in the front top-right corner');
     assert.equal(await evaluate("document.querySelector('.site-footer a[href^=\"mailto:\"]')?.textContent"),
       'weldingthozhilargalsangam@gmail.com');
     assert.ok(await evaluate(`(() => {
@@ -383,6 +400,7 @@ try {
       png.data.copy(back.data, y * 680 * png.channels, (y * png.width + 712) * png.channels, (y * png.width + 1392) * png.channels);
     }
     assertContentPixels([front, back], await evaluate('window.__exportGeometry'));
+    assertFlagPixels(front, await evaluate('window.__exportGeometry'));
     assert.equal(qrDestination(back), 'https://www.weldingthozhilalarsangam.com/', 'PNG back QR scans to official HTTPS website');
     if (scenario.approved) assertBadgePixels(front, await evaluate('window.__exportGeometry'));
     console.log(`PASS ${mode}: front office address, no President home address, four social rows, Tamil, mobile layout and actual PNG content`);
@@ -400,6 +418,7 @@ try {
     const images = pdfRasters(pdf); assert.equal(images.length, 2, 'PDF embeds both card rasters');
     assertIconPixels(images[1], await evaluate('window.__exportGeometry'));
     assertContentPixels(images, await evaluate('window.__exportGeometry'));
+    assertFlagPixels(images[0], await evaluate('window.__exportGeometry'));
     assert.equal(qrDestination(images[1]), 'https://www.weldingthozhilalarsangam.com/', 'PDF back QR scans to official HTTPS website');
     if (scenario.approved) assertBadgePixels(images[0], await evaluate('window.__exportGeometry'));
     console.log(`PASS ${mode}: two-page PDF contains all four icons, Tamil Facebook name and office without a President address section`);

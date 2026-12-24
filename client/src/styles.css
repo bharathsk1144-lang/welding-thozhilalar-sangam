@@ -124,13 +124,12 @@ button:disabled {
 }
 
 .brand-marks { align-items: center; display: flex; flex: 0 0 auto; gap: 7px; }
-.topnav .nav-admin { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-.nav-admin__flag-wrap { display: inline-flex; align-items: center; flex: 0 0 auto; width: 48px; height: 36px; }
-.nav-admin__flag-wave { display: block; width: 100%; height: 100%; overflow: visible; }
-.nav-admin__flag-segment { animation: wts-cloth-ripple 2.4s ease-in-out infinite; }
-@keyframes wts-cloth-ripple { 0%, 100% { transform: translateY(calc(-1 * var(--wave-distance))); } 50% { transform: translateY(var(--wave-distance)); } }
-.nav-admin__flag-static { display: none; width: 100%; height: 100%; object-fit: contain; }
-@media (prefers-reduced-motion: reduce) { .nav-admin__flag-wave { display: none; } .nav-admin__flag-static { display: block; } }
+.topnav .nav-admin { display: inline-flex; align-items: center; justify-content: center; }
+.header-flag { display: block; flex: 0 0 96px; width: 96px; height: 72px; overflow: hidden; }
+.header-flag__canvas { display: block; width: 100%; height: 100%; }
+.header-flag__still { display: none; position: relative; width: 72px; height: 72px; margin: auto; overflow: hidden; }
+.header-flag__static { display: block; width: 144px; height: 96px; max-width: none; }
+@media (prefers-reduced-motion: reduce) { .header-flag__canvas { display: none; } .header-flag__still { display: block; } }
 
 .brand-logo {
   background: #ffffff;
@@ -1640,7 +1639,9 @@ figcaption {
     width: 50px;
   }
 
-  .nav-admin__flag-wrap { width: 40px; height: 30px; }
+  .header-flag { flex-basis: 64px; width: 64px; height: 48px; }
+  .header-flag__still { width: 48px; height: 48px; }
+  .header-flag__static { width: 96px; height: 64px; }
 
   .topnav {
     display: grid;

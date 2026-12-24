@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import AppShell from '../components/AppShell.jsx';
 import TamilDocument from '../components/TamilDocument.jsx';
-import { api } from '../api/client.js';
+import { api, aboutMemberPhotoUrl } from '../api/client.js';
+import { districtLabel } from '../api/districtLabel.js';
 import ContentImage from '../components/ContentImage.jsx';
+import { activeGalleryItems, approvedGalleryPortrait } from '../config/memberGallery.js';
 
 const blank = () => ({ id: crypto.randomUUID(), title: '', description: '', imagePath: '', order: 0 });
 
@@ -14,12 +16,15 @@ export default function WebsiteContentPage() {
   const [editing, setEditing] = useState(false);
   const [preview, setPreview] = useState(false);
   const [history, setHistory] = useState([]);
+  const [galleryMembers, setGalleryMembers] = useState([]);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
   async function load() {
     const [data, changes] = await Promise.all([api.websiteContent(), api.contentHistory()]);
-    setContent(data); setDraft(structuredClone(data)); setHistory(changes);
+    const current = { ...data, gallery: activeGalleryItems(data.gallery) };
+    setContent(current); setDraft(structuredClone(current)); setHistory(changes);
+    api.publicAboutMembers().then((profiles) => setGalleryMembers(profiles.filter((member) => approvedGalleryPortrait(member.photoUrl)))).catch(() => {});
   }
   useEffect(() => { load().catch((err) => setError(err.message)); }, []);
   function select(next) { setSection(next); setDraft(structuredClone(content)); setEditing(false); setPreview(false); setError(''); }
@@ -58,6 +63,10 @@ export default function WebsiteContentPage() {
           <label>{item.imagePath ? 'Replace image' : 'Add image'}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => upload(item.id, event.target.files?.[0])} /></label>
           <button type="button" onClick={() => { if (window.confirm(`Remove ${item.title || 'this item'}?`)) setDraft((current) => ({ ...current, [section]: current[section].filter((entry) => entry.id !== item.id) })); }}>Remove</button>
         </> : <><h2>{item.title}</h2><p>{item.description}</p></>}
+      </article>)}
+      {section === 'gallery' && galleryMembers.map((member) => <article className="panel gallery-member-card" key={member.id}>
+        <img src={aboutMemberPhotoUrl(member.photoUrl)} alt={`${member.name} portrait`} loading="lazy" />
+        <h2>{member.name}</h2><p>{member.posting}</p>{member.district && <p>{districtLabel(member.district)}</p>}
       </article>)}
       {editing && !preview && <button type="button" onClick={() => setDraft((current) => ({ ...current, [section]: [...current[section], { ...blank(), order: current[section].length }] }))}>Add {section === 'gallery' ? 'image' : 'product'}</button>}</div>}
     </section>}

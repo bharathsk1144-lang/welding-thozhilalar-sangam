@@ -231,6 +231,9 @@ try {
   await command('Page.navigate', { url: `${origin}/admin/website-content` });
   await until(() => evaluate("document.querySelector('.website-content-admin h1')?.textContent === 'Website Content' && [...document.querySelectorAll('.website-content-admin .detail-actions button')].some(button => button.textContent === 'Edit')"), 'admin content editor');
   await evaluate("[...document.querySelectorAll('.content-tabs button')].find(button => button.textContent === 'Gallery').click()");
+  await until(() => evaluate("document.querySelectorAll('.website-content-admin .gallery-member-card').length === 8"), 'eight approved portraits in admin gallery');
+  const approved = JSON.parse(readFileSync(path.join(fixture.root, 'server/Assets/AboutMembers/manifest.json'), 'utf8'));
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.website-content-admin .gallery-member-card')].map(card => ({ name: card.querySelector('h2').textContent, posting: card.querySelector('p').textContent, photo: card.querySelector('img').getAttribute('src') }))"), approved.map(member => ({ name: member.name, posting: member.posting, photo: `/images/about-members/${member.photo}` })));
   await evaluate("[...document.querySelectorAll('.website-content-admin .detail-actions button')].find(button => button.textContent === 'Edit').click()");
   await evaluate("[...document.querySelectorAll('.website-content-admin .detail-actions button')].find(button => button.textContent === 'Preview').click()");
   await until(() => evaluate("[...document.querySelectorAll('.website-content-admin .detail-actions button')].some(button => button.textContent === 'Edit')"), 'content preview');

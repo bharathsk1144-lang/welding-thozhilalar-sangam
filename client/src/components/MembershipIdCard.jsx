@@ -25,7 +25,7 @@ function CardBrand() {
     <div className="pass-brand__identity">
       <img src={branding.logo} alt="Sangam crest" width="64" height="64" />
       <div className="pass-brand__names"><span>{branding.nameEnglish}</span><strong lang="ta">{branding.nameTamil}</strong></div>
-      <img className="pass-brand__flag" src={branding.flag} alt="Association flag" width="48" height="48" />
+      <span className="pass-brand__flag-frame"><img className="pass-brand__flag" src={branding.flag} alt="Association flag" /></span>
     </div>
     <section className="pass-office" aria-label="Organization office address"><p><span>146 C1, Velayudha Nagar, T. Palur Main Road</span><span>Jayankondam, Ariyalur District – 621802</span></p><span>{branding.phone} · {branding.phoneSecondary}</span><span>{branding.email}</span></section>
   </header>;
