@@ -19,7 +19,7 @@ public sealed class UserService
         _membership = membership?.Value ?? new MembershipSettings();
     }
 
-    public async Task<UserRegistration> CreateAsync(UserRegistration user)
+    public async Task<UserRegistration> CreateAsync(UserRegistration user, string? approvedPosting = null)
     {
         user.PhoneNumber = MobileNumber.Normalize(user.PhoneNumber);
         user.CanonicalMobile = user.PhoneNumber;
@@ -31,7 +31,7 @@ public sealed class UserService
         user.PaymentStatus = string.IsNullOrWhiteSpace(user.PaymentStatus) ? "Not Required" : user.PaymentStatus;
         user.Status = string.IsNullOrWhiteSpace(user.Status) ? "Active Member" : user.Status;
         user.VerificationStatus = "Pending";
-        user.Posting = PostingPolicy.Default;
+        user.Posting = approvedPosting ?? PostingPolicy.Default;
         user.VerifiedAt = null;
         user.VerifiedBy = string.Empty;
         user.ApprovedAt = null;
@@ -49,6 +49,18 @@ public sealed class UserService
                     new FindOneAndUpdateOptions<MemberSequence> { IsUpsert = true, ReturnDocument = ReturnDocument.After });
                 user.MemberId = $"WTS-{districtCode}-{sequence.Value:D4}";
                 if (await _context.Users.Find(u => u.MemberId == user.MemberId).AnyAsync()) continue;
+                if (user.RegistrationSource == "Admin Assisted" && user.EditHistory.Count == 0)
+                    user.EditHistory.Add(new MemberEditAudit {
+                        AdminId = user.RegisteredByAdminId, MemberId = user.MemberId, Timestamp = user.CreatedAt,
+                        Changes = new Dictionary<string, MemberEditChange> {
+                            ["RegistrationSource"] = new() { NewValue = user.RegistrationSource },
+                            ["ConsentAcknowledged"] = new() { NewValue = user.ConsentAccepted ? "Yes" : "No" },
+                            ["MobileVerificationMethod"] = new() { NewValue = user.MobileVerificationMethod },
+                            ["MobileVerificationReason"] = new() { NewValue = user.MobileVerificationReason }
+                        }
+                    });
+                else if (user.RegistrationSource == "Admin Assisted")
+                    user.EditHistory[0].MemberId = user.MemberId;
                 await _context.Users.InsertOneAsync(user);
                 return user;
             }

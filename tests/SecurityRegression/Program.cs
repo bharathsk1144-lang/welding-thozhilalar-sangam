@@ -408,6 +408,61 @@ try
         Check((await GetWithToken(route, memberToken)).StatusCode == HttpStatusCode.Forbidden, "member token cannot access admin route " + route);
     var admin = await Post("/api/admin/login", new { username = "test-admin", password = "IsolatedAdmin@123" }, HttpStatusCode.OK, "admin login preserved");
     var adminToken = admin["token"]!.GetValue<string>();
+    async Task<HttpResponseMessage> AssistedRegistration(string? bearer, string phone, string method = "Admin offline", string reason = "Member confirmed this number in person", string posting = "MEMBER", string verificationToken = "")
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/users/admin-assisted-register");
+        if (bearer is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        var form = Registration(phone, verificationToken, "Assisted member", aadhaarNumber: null);
+        form.Add(new StringContent(method), "assistedVerificationMethod");
+        form.Add(new StringContent(reason), "assistedVerificationReason");
+        form.Add(new StringContent(posting), "posting");
+        form.Add(new StringContent("Welder"), "occupation");
+        form.Add(new StringContent("Other"), "gender");
+        request.Content = form;
+        return await http.SendAsync(request);
+    }
+    Check((await AssistedRegistration(null, "9876543290")).StatusCode == HttpStatusCode.Unauthorized &&
+        (await AssistedRegistration(memberToken, "9876543290")).StatusCode == HttpStatusCode.Forbidden,
+        "assisted registration rejects anonymous and ordinary member requests");
+    await Json(await AssistedRegistration(adminToken, "9876543290", reason: "short"), HttpStatusCode.BadRequest,
+        "offline verification requires an audit reason");
+    await Json(await AssistedRegistration(adminToken, "9876543290", method: "SMS OTP"), HttpStatusCode.BadRequest,
+        "admin cannot claim SMS verification without an OTP proof");
+    var assisted = await Json(await AssistedRegistration(adminToken, "9876543290"), HttpStatusCode.OK,
+        "admin creates an assisted member pending approval");
+    var assistedId = assisted["userId"]!.GetValue<string>();
+    var assistedAccount = await users.Find(u => u.Id == assistedId).SingleAsync();
+    Check(assistedAccount.RegistrationSource == "Admin Assisted" && assistedAccount.RegisteredByAdminId != "" &&
+        assistedAccount.MobileVerificationMethod == "Admin offline" && assistedAccount.MobileVerified != true &&
+        assistedAccount.MobileVerificationReason == "Member confirmed this number in person" &&
+        assistedAccount.ConsentAcceptedAt.HasValue && assistedAccount.EditHistory.Count > 0 &&
+        assistedAccount.EditHistory[0].AdminId == assistedAccount.RegisteredByAdminId &&
+        assistedAccount.EditHistory[0].Changes.ContainsKey("ConsentAcknowledged") &&
+        assistedAccount.VerificationStatus == "Pending" && assistedAccount.Posting == "MEMBER",
+        "assisted registration stores consent, source, administrator and honest mobile verification without approval");
+    var duplicateAssisted = await AssistedRegistration(adminToken, "9876543290");
+    if (duplicateAssisted.StatusCode == HttpStatusCode.TooManyRequests)
+    {
+        // Earlier registration and login cases share the production 20/minute IP limit.
+        await Task.Delay(TimeSpan.FromSeconds(61));
+        duplicateAssisted = await AssistedRegistration(adminToken, "9876543290");
+    }
+    await Json(duplicateAssisted, HttpStatusCode.Conflict,
+        "repeated assisted submission reports existing mobile");
+    Check(await users.CountDocumentsAsync(u => u.CanonicalMobile == "9876543290") == 1,
+        "repeated assisted submission cannot create a duplicate member");
+    var assistedAdminView = await Json(await GetWithToken($"/api/admin/users/{assistedId}", adminToken), HttpStatusCode.OK,
+        "admin sees assisted registration audit summary");
+    Check(assistedAdminView["registrationSource"]!.GetValue<string>() == "Admin Assisted" &&
+        assistedAdminView["mobileVerificationMethod"]!.GetValue<string>() == "Admin offline",
+        "admin detail exposes the recorded assisted source and method");
+    await Json(await SendJson(HttpMethod.Put, $"/api/admin/users/{assistedId}/approval", new { approved = true }, adminToken),
+        HttpStatusCode.OK, "admin approves assisted member through the existing workflow");
+    var approvedAssisted = await users.Find(u => u.Id == assistedId).SingleAsync();
+    Check(approvedAssisted.ApprovedAt.HasValue && approvedAssisted.VerifiedBy == assistedAccount.RegisteredByAdminId &&
+        approvedAssisted.CardExpiresAt.HasValue && approvedAssisted.CardExpiresAt.Value.Year == assistedAccount.CreatedAt.Year + 3 &&
+        approvedAssisted.MobileVerified != true,
+        "assisted approval issues the normal three-year card without claiming an SMS OTP");
     var adminPendingPreview = await Json(await GetWithToken($"/api/users/{newId}/id-card", adminToken),
         HttpStatusCode.OK, "admin can preview pending member card");
     Check(adminPendingPreview["isApproved"]!.GetValue<bool>() == false &&
@@ -573,8 +628,8 @@ try
         "empty district bulk card list");
     Check(emptyBatch["count"]!.GetValue<int>() == 0 && emptyBatch["cards"]!.AsArray().Count == 0,
         "empty district returns no PDFs and no personal data");
-    Check((await statisticsService.GetAsync(default)).TotalRegisteredMembers == beforeRegistrationStatistics.TotalRegisteredMembers + 1,
-        "approved member enters verified public count");
+    Check((await statisticsService.GetAsync(default)).TotalRegisteredMembers == beforeRegistrationStatistics.TotalRegisteredMembers + 2,
+        "approved public and assisted members enter the registered count");
     var batchMember = Seed("9876543283", "WTS-ALR-0042");
     batchMember.CanonicalMobile = batchMember.PhoneNumber;
     batchMember.District = "Ariyalur";

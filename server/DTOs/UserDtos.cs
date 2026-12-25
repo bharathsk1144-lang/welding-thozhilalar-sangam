@@ -7,6 +7,11 @@ namespace WeldingThozhilalarSangam.Api.DTOs;
 public sealed class RegisterUserRequest
 {
     public string? VerificationToken { get; set; }
+    public string AssistedVerificationMethod { get; set; } = string.Empty;
+    public string AssistedVerificationReason { get; set; } = string.Empty;
+    public string? Posting { get; set; }
+    public string Gender { get; set; } = string.Empty;
+    public string Occupation { get; set; } = string.Empty;
     public string Username { get; set; } = string.Empty;
     public string PhoneNumber { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
@@ -98,6 +103,12 @@ public sealed record UserDetailsDto(
     public string AadhaarNumberMasked { get; set; } = string.Empty;
     public string DisplayMemberId { get; set; } = MemberId;
     public string? MemberIdDisplayWarning { get; set; }
+    public string RegistrationSource { get; set; } = "Public";
+    public string RegisteredByAdminId { get; set; } = string.Empty;
+    public string MobileVerificationMethod { get; set; } = string.Empty;
+    public string MobileVerificationReason { get; set; } = string.Empty;
+    public string Gender { get; set; } = string.Empty;
+    public string Occupation { get; set; } = string.Empty;
 }
 
 public sealed class SubmitPaymentRequest

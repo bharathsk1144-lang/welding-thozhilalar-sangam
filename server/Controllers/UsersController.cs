@@ -53,8 +53,29 @@ public sealed class UsersController : ControllerBase
     [HttpPost("register")]
     [EnableRateLimiting("auth")]
     [RequestSizeLimit(12 * 1024 * 1024)]
-    public async Task<IActionResult> Register([FromForm] RegisterUserRequest request)
+    public Task<IActionResult> Register([FromForm] RegisterUserRequest request) => RegisterCore(request, assisted: false);
+
+    [Authorize(Roles = "Admin")]
+    [HttpPost("admin-assisted-register")]
+    [EnableRateLimiting("auth")]
+    [RequestSizeLimit(12 * 1024 * 1024)]
+    public Task<IActionResult> RegisterAssisted([FromForm] RegisterUserRequest request) => RegisterCore(request, assisted: true);
+
+    private async Task<IActionResult> RegisterCore(RegisterUserRequest request, bool assisted)
     {
+        var method = request.AssistedVerificationMethod?.Trim() ?? string.Empty;
+        var reason = request.AssistedVerificationReason?.Trim() ?? string.Empty;
+        var gender = request.Gender?.Trim() ?? string.Empty;
+        var occupation = request.Occupation?.Trim() ?? string.Empty;
+        var adminId = assisted ? User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue(ClaimTypes.Name) ?? string.Empty : string.Empty;
+        if (assisted && (string.IsNullOrWhiteSpace(adminId) || !PostingPolicy.TryNormalize(request.Posting, out _) ||
+            method is not ("SMS OTP" or "Admin offline")))
+            return BadRequest(new { message = "Select a valid posting and assisted verification method." });
+        if (assisted && method == "Admin offline" && (reason.Length is < 10 or > 300 || reason.Any(char.IsControl)))
+            return BadRequest(new { message = "Record a 10 to 300 character reason for the admin offline verification." });
+        if (assisted && ((!string.IsNullOrEmpty(gender) && gender is not ("Female" or "Male" or "Other" or "Prefer not to say")) ||
+            occupation.Length > 100 || occupation.Any(char.IsControl)))
+            return BadRequest(new { message = "Gender or occupation is invalid." });
         if (!MobileNumber.TryNormalize(request.PhoneNumber, out var phone))
             return BadRequest(new { message = MobileNumber.InvalidMessage });
         request.PhoneNumber = phone;
@@ -62,13 +83,14 @@ public sealed class UsersController : ControllerBase
         if (await _userService.PhoneNumberExistsAsync(phone))
             return Conflict(new { code = "mobile_already_registered", message = MobileNumber.DuplicateMessage });
 
-        var validationError = await ValidateRegistrationAsync(request);
+        var validationError = await ValidateRegistrationAsync(request, requireWhatsApp: !assisted);
         if (validationError is not null)
         {
             return BadRequest(new { message = validationError });
         }
 
-        if (_registrationOtpEnabled && !_otpService.ConsumeVerificationToken(request.VerificationToken, request.PhoneNumber, registrationName: request.Name))
+        var requiresOtp = assisted ? method == "SMS OTP" : _registrationOtpEnabled;
+        if (requiresOtp && !_otpService.ConsumeVerificationToken(request.VerificationToken, request.PhoneNumber, registrationName: request.Name))
         {
             return BadRequest(new { message = "OTP verification is required before registration." });
         }
@@ -83,9 +105,11 @@ public sealed class UsersController : ControllerBase
         {
             Username = string.IsNullOrWhiteSpace(request.Username) ? request.PhoneNumber.Trim() : request.Username.Trim(),
             PhoneNumber = request.PhoneNumber.Trim(),
-            MobileVerified = _registrationOtpEnabled,
+            MobileVerified = requiresOtp,
             PasswordHash = HashPassword(request.Password),
             Location = request.Location?.Trim() ?? string.Empty,
+            Gender = assisted ? gender : string.Empty,
+            Occupation = assisted ? occupation : string.Empty,
             Name = request.Name.Trim(),
             DateOfBirth = request.DateOfBirth,
             BloodGroup = request.BloodGroup.Trim(),
@@ -97,16 +121,22 @@ public sealed class UsersController : ControllerBase
             ProfilePhotoPath = profilePath,
             ProfilePhotoReviewStatus = "Needs review",
             AadhaarReviewStatus = string.IsNullOrWhiteSpace(request.AadhaarNumber) ? "Not Provided" : "Number provided",
-            ConsentAccepted = request.ConsentAccepted
+            ConsentAccepted = request.ConsentAccepted,
+            RegistrationSource = assisted ? "Admin Assisted" : "Public",
+            RegisteredByAdminId = adminId,
+            MobileVerificationMethod = assisted ? method : requiresOtp ? "SMS OTP" : "Not verified",
+            MobileVerificationReason = assisted && method == "Admin offline" ? reason : string.Empty
         };
 
-            await _userService.CreateAsync(user);
+            await _userService.CreateAsync(user, assisted ? request.Posting?.Trim() : null);
         }
         catch
         {
             await TryDeleteAsync(profilePath);
             throw;
         }
+        if (assisted) return Ok(new { message = "Member added for admin approval.", userId = user.Id,
+            memberId = user.MemberId, mobileVerified = user.MobileVerified == true, approvalStatus = "Pending" });
         var session = _sessions.Create(user);
 
         return Ok(new
@@ -383,9 +413,9 @@ public sealed class UsersController : ControllerBase
         return Ok(await _userService.GetUsersAsync(district));
     }
 
-    private async Task<string?> ValidateRegistrationAsync(RegisterUserRequest request)
+    private async Task<string?> ValidateRegistrationAsync(RegisterUserRequest request, bool requireWhatsApp = true)
     {
-        if (!request.HasJoinedWhatsAppGroup)
+        if (requireWhatsApp && !request.HasJoinedWhatsAppGroup)
         {
             return "KINDLY JOIN WHATSAPP GROUP";
         }

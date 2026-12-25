@@ -1,13 +1,14 @@
 import { useEffect, useRef } from 'react';
 import { branding } from '../config/branding.js';
 
-const WIDTH = 480;
-const HEIGHT = 360;
+const WIDTH = 600;
+const HEIGHT = 400;
 const STRIP = 4;
-// The supplied artwork has two crossed flags. The upper-left half frames one
-// complete flag for the small header while retaining the original source file.
-const SOURCE_WIDTH = 0.5;
-const SOURCE_HEIGHT = 0.75;
+// Keep the complete 3:2 artwork inside the canvas at every wave position.
+const HORIZONTAL_PADDING = 36;
+const VERTICAL_PADDING = 24;
+const LEFT_CLOTH = [[12, 250], [90, 190], [200, 160], [320, 145], [430, 125], [470, 145],
+  [465, 300], [440, 450], [380, 595], [220, 650], [50, 715], [10, 680]];
 
 export default function WavingAssociationFlag() {
   const canvasRef = useRef(null);
@@ -19,7 +20,6 @@ export default function WavingAssociationFlag() {
     if (!context) return undefined;
 
     const flag = new Image();
-    flag.src = branding.flag;
     let frame = 0;
     let start = 0;
     let active = true;
@@ -28,22 +28,38 @@ export default function WavingAssociationFlag() {
       if (!active || motion.matches || !flag.complete || !flag.naturalWidth) return;
       if (!start) start = now;
       const phase = (now - start) / 430;
-      const sourceWidth = flag.naturalWidth * SOURCE_WIDTH;
-      const sourceHeight = flag.naturalHeight * SOURCE_HEIGHT;
-      const scale = Math.min(WIDTH / sourceWidth, HEIGHT / sourceHeight);
-      const drawWidth = sourceWidth * scale;
-      const drawHeight = sourceHeight * scale;
+      const scale = Math.min((WIDTH - HORIZONTAL_PADDING * 2) / flag.naturalWidth,
+        (HEIGHT - VERTICAL_PADDING * 2) / flag.naturalHeight);
+      const drawWidth = flag.naturalWidth * scale;
+      const drawHeight = flag.naturalHeight * scale;
       const left = (WIDTH - drawWidth) / 2;
       const top = (HEIGHT - drawHeight) / 2;
       context.clearRect(0, 0, WIDTH, HEIGHT);
-      for (let x = 0; x < drawWidth; x += STRIP) {
-        const distance = x / drawWidth;
-        const stripWidth = Math.min(STRIP, drawWidth - x);
-        // The pole stays steady while the free edge rises and falls.
-        const wave = Math.sin(phase - distance * 9) * distance * 28;
-        const swell = Math.cos(phase - distance * 9) * distance * 7;
-        context.drawImage(flag, x / scale, 0, stripWidth / scale, sourceHeight,
-          left + x, top + wave + Math.min(0, swell), stripWidth + 0.5, drawHeight - Math.abs(swell));
+      // The complete source remains stationary beneath the cloth animation.
+      // In particular, neither crossed pole nor the bottom emblem is warped.
+      context.drawImage(flag, left, top, drawWidth, drawHeight);
+      for (const side of ['left', 'right']) {
+        context.save();
+        context.beginPath();
+        LEFT_CLOTH.forEach(([sourceX, sourceY], index) => {
+          const x = left + (side === 'left' ? sourceX : flag.naturalWidth - sourceX) * scale;
+          const y = top + sourceY * scale;
+          if (index === 0) context.moveTo(x, y);
+          else context.lineTo(x, y);
+        });
+        context.closePath();
+        context.clip();
+        context.globalAlpha = 0.7;
+        for (let x = 0; x < drawWidth; x += STRIP) {
+          const position = x / drawWidth;
+          const distance = side === 'left' ? Math.max(0, (0.45 - position) / 0.45)
+            : Math.max(0, (position - 0.55) / 0.45);
+          const stripWidth = Math.min(STRIP, drawWidth - x);
+          const wave = Math.sin(phase - distance * 8) * distance * 12;
+          context.drawImage(flag, x / scale, 0, stripWidth / scale, flag.naturalHeight,
+            left + x, top + wave, stripWidth + 0.5, drawHeight);
+        }
+        context.restore();
       }
       frame = window.requestAnimationFrame(draw);
     }
@@ -52,11 +68,12 @@ export default function WavingAssociationFlag() {
       window.cancelAnimationFrame(frame);
       context.clearRect(0, 0, WIDTH, HEIGHT);
       start = 0;
-      if (!motion.matches && flag.complete && flag.naturalWidth) frame = window.requestAnimationFrame(draw);
+      if (!motion.matches && flag.complete && flag.naturalWidth) draw(performance.now());
     }
 
     flag.addEventListener('load', updateMotion);
     motion.addEventListener('change', updateMotion);
+    flag.src = branding.flag;
     updateMotion();
     return () => {
       active = false;

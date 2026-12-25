@@ -7,6 +7,11 @@ import { memberIdDisplay, memberIdFilePart } from '../api/memberId.js';
 import WebsiteQr from './WebsiteQr.jsx';
 import { districtLabel } from '../api/districtLabel.js';
 
+const CARD_WIDTH_MM = 53.98;
+const CARD_HEIGHT_MM = 85.60;
+const CARD_WIDTH_PX = 638;
+const CARD_HEIGHT_PX = 1012;
+
 const text = (value, missing = 'Not recorded') => String(value ?? '').trim() || missing;
 function date(value) {
   const parsed = value ? new Date(value) : null;
@@ -120,22 +125,29 @@ async function renderCardCanvases(root) {
     await ready(clone);
     const sides = [...clone.querySelectorAll('[data-card-side]')];
     if (sides.length !== 2) throw new Error('Both card sides are required.');
-    const height = Math.ceil(Math.max(...sides.map((side) => Math.max(side.scrollHeight, side.getBoundingClientRect().height))));
-    sides.forEach((side) => { side.style.height = `${height}px`; });
     const canvases = [];
-    for (const side of sides) canvases.push(await html2canvas(side, { backgroundColor: '#FFF8E5', scale: 2, useCORS: true, imageTimeout: 10000, logging: false }));
+    for (const side of sides) {
+      if (side.scrollHeight > side.clientHeight + 1) throw new Error('Card content exceeds the printable area. Shorten overflowing details before export.');
+      const rendered = await html2canvas(side, { backgroundColor: '#FFF8E5', scale: 3, useCORS: true, imageTimeout: 10000, logging: false });
+      const card = document.createElement('canvas');
+      card.width = CARD_WIDTH_PX;
+      card.height = CARD_HEIGHT_PX;
+      const context = card.getContext('2d');
+      context.imageSmoothingEnabled = true;
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(rendered, 0, 0, CARD_WIDTH_PX, CARD_HEIGHT_PX);
+      canvases.push(card);
+    }
     return { canvases, cleanup: () => clone.remove() };
   } catch (error) { clone.remove(); throw error; }
 }
 
 async function pdfFromCanvases(canvases) {
   const { jsPDF } = await import('jspdf');
-  const widthMm = 54;
-  const heightMm = widthMm * canvases[0].height / canvases[0].width;
-  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [widthMm, heightMm], compress: true });
+  const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: [CARD_WIDTH_MM, CARD_HEIGHT_MM], compress: true });
   canvases.forEach((canvas, index) => {
-    if (index) pdf.addPage([widthMm, heightMm], 'portrait');
-    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, widthMm, heightMm, undefined, 'FAST');
+    if (index) pdf.addPage([CARD_WIDTH_MM, CARD_HEIGHT_MM], 'portrait');
+    pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, CARD_WIDTH_MM, CARD_HEIGHT_MM, undefined, 'FAST');
   });
   return pdf.output('blob');
 }
@@ -143,6 +155,25 @@ async function pdfFromCanvases(canvases) {
 export async function createIdCardPdfBlob(root) {
   const { canvases, cleanup } = await renderCardCanvases(root);
   try { return await pdfFromCanvases(canvases); }
+  finally { cleanup(); }
+}
+
+async function savePng(canvas, filename) {
+  const blob = await new Promise((resolve, reject) => canvas.toBlob((value) => value ? resolve(value) : reject(new Error('PNG export failed.')), 'image/png'));
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function downloadIdCardPng(root, memberId, side) {
+  if (!['front', 'back'].includes(side)) throw new Error('Select a card side.');
+  const { canvases, cleanup } = await renderCardCanvases(root);
+  try { await savePng(canvases[side === 'front' ? 0 : 1], `WTS-IDCARD-${memberIdFilePart(memberId)}-${side.toUpperCase()}.png`); }
   finally { cleanup(); }
 }
 
@@ -159,15 +190,8 @@ export async function downloadIdCard(root, memberId) {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       return { type: 'pdf' };
     } catch {
-      const combined = document.createElement('canvas');
-      combined.width = canvases[0].width + canvases[1].width + 32;
-      combined.height = Math.max(...canvases.map((canvas) => canvas.height));
-      const context = combined.getContext('2d');
-      context.fillStyle = '#FFF8E5'; context.fillRect(0, 0, combined.width, combined.height);
-      context.drawImage(canvases[0], 0, 0); context.drawImage(canvases[1], canvases[0].width + 32, 0);
-      const link = document.createElement('a');
-      link.href = combined.toDataURL('image/png'); link.download = `WTS-IDCARD-${safeId}.png`;
-      document.body.appendChild(link); link.click(); link.remove();
+      await savePng(canvases[0], `WTS-IDCARD-${safeId}-FRONT.png`);
+      await savePng(canvases[1], `WTS-IDCARD-${safeId}-BACK.png`);
       return { type: 'png' };
     }
   } finally { cleanup(); }

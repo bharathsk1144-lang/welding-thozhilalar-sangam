@@ -84,6 +84,16 @@ try {
   await until(() => evaluate('document.readyState === "complete"'), 'frontend load');
   await evaluate(`localStorage.setItem('adminToken', ${JSON.stringify(fixture.adminToken)})`);
   await command('Page.navigate', { url: `${origin}/admin/dashboard` });
+  await until(() => evaluate('document.querySelector(\'a[href="/admin/members/add"]\') !== null'), 'admin Add Member action');
+  await command('Page.navigate', { url: `${origin}/admin/members/add` });
+  await until(() => evaluate("document.querySelector('.admin-assisted-registration h1')?.textContent.includes('Admin Assisted Registration')"), 'assisted registration form');
+  assert.ok(await evaluate("['name','phoneNumber','dateOfBirth','district','permanentAddress','posting','profilePhoto','consentAccepted','assistedVerificationReason'].every(name => document.querySelector('.admin-assisted-registration [name=' + name + ']'))"));
+  assert.ok(await evaluate("document.querySelector('.admin-assisted-registration [name=consentAccepted]').required && document.querySelector('.admin-assisted-registration [name=assistedVerificationReason]').required"));
+  await command('Emulation.setDeviceMetricsOverride', { width: 375, height: 740, deviceScaleFactor: 1, mobile: true });
+  assert.ok(await evaluate("document.querySelector('.admin-assisted-registration').getBoundingClientRect().right <= innerWidth + 1"));
+  await command('Emulation.clearDeviceMetricsOverride');
+  console.log('PASS admin Add Member form, consent, offline verification and mobile layout');
+  await command('Page.navigate', { url: `${origin}/admin/dashboard` });
   const pendingRow = (id) => `#pending-approvals [data-member-record-id="${id}"]`;
   await until(() => evaluate(`document.querySelector(${JSON.stringify(pendingRow(fixture.pendingId))}) !== null`), 'pending registration notification');
   const initialPendingCount = await evaluate("Number(document.querySelector('[aria-label$=\"pending registrations\"] strong')?.textContent)");
@@ -185,11 +195,18 @@ try {
 
   await command('Network.setBlockedURLs', { urls: ['*jspdf*'] });
   await evaluate("[...document.querySelectorAll('.detail-actions button')].find(button => button.textContent.trim() === 'Download ID Card').click()");
-  const pngName = await until(async () => (await readdir(output)).find(name => name.endsWith('.png')), 'PNG fallback');
-  const png = await readFile(path.join(output, pngName));
-  assert.equal(png.subarray(1, 4).toString(), 'PNG');
-  assert.equal(png.readUInt32BE(16), 1392, 'PNG has both card sides');
-  console.log('PASS updated card PNG export');
+  const pngNames = await until(async () => {
+    const names = await readdir(output);
+    return names.find(name => name.endsWith('-FRONT.png')) && names.find(name => name.endsWith('-BACK.png'))
+      ? names.filter(name => name.endsWith('-FRONT.png') || name.endsWith('-BACK.png')) : null;
+  }, 'separate front/back PNG fallback');
+  for (const pngName of pngNames) {
+    const png = await readFile(path.join(output, pngName));
+    assert.equal(png.subarray(1, 4).toString(), 'PNG');
+    assert.equal(png.readUInt32BE(16), 638, 'CR80 PNG width');
+    assert.equal(png.readUInt32BE(20), 1012, 'CR80 PNG height');
+  }
+  console.log('PASS updated card front/back CR80 PNG exports');
 
   await command('Network.setBlockedURLs', { urls: [] });
   await until(() => evaluate("[...document.querySelectorAll('.detail-actions button')].some(button => button.textContent.trim() === 'Download ID Card' && !button.disabled)"), 'PNG export settled');

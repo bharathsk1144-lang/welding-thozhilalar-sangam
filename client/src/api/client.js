@@ -55,7 +55,8 @@ export async function downloadPrivateDocument(path) {
 async function request(path, options = {}) {
   const url = `${API_BASE_URL}${path}`;
   let response;
-  const registration = path === '/users/register';
+  const assistedRegistration = path === '/users/admin-assisted-register';
+  const registration = path === '/users/register' || assistedRegistration;
   const controller = registration ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), 45000) : null;
 
@@ -74,7 +75,9 @@ async function request(path, options = {}) {
     if (options.signal?.aborted) throw new DOMException('Request cancelled.', 'AbortError');
     if (registration) {
       console.warn('Registration transport failed', { reason: controller.signal.aborted ? 'timeout' : 'network' });
-      throw new Error('Registration status is uncertain. Check your mobile number on the login page before submitting again. If no account exists, retry when your connection is stable.');
+      throw new Error(assistedRegistration
+        ? 'Registration status is uncertain. Search the member mobile number in Admin Dashboard before retrying.'
+        : 'Registration status is uncertain. Check your mobile number on the login page before submitting again. If no account exists, retry when your connection is stable.');
     }
     throw new Error(`Server is unavailable. Please try again. (${url})`);
   }
@@ -149,6 +152,11 @@ export const api = {
   verifyOtp: (payload) => request('/auth/verify-otp', { method: 'POST', body: JSON.stringify(payload) }),
   registerUser: async (formData) => {
     const result = await request('/users/register', { method: 'POST', body: formData });
+    notifyStatisticsChanged();
+    return result;
+  },
+  adminAssistedRegister: async (formData) => {
+    const result = await request('/users/admin-assisted-register', { method: 'POST', body: formData });
     notifyStatisticsChanged();
     return result;
   },

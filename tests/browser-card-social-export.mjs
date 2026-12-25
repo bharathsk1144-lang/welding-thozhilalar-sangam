@@ -126,11 +126,12 @@ function pdfRasters(buffer) {
   }
   return images;
 }
-function assertIconPixels(raster, geometry, backOffset = 0) {
+const EXPORT_SCALE = 638 / 340;
+function assertIconPixels(raster, geometry) {
   for (const box of geometry.icons) {
     let maroon = 0;
-    for (let y = Math.ceil(box.y * 2); y < Math.floor((box.y + box.height) * 2); y++) {
-      for (let x = Math.ceil(box.x * 2) + backOffset; x < Math.floor((box.x + box.width) * 2) + backOffset; x++) {
+    for (let y = Math.ceil(box.y * EXPORT_SCALE); y < Math.floor((box.y + box.height) * EXPORT_SCALE); y++) {
+      for (let x = Math.ceil(box.x * EXPORT_SCALE); x < Math.floor((box.x + box.width) * EXPORT_SCALE); x++) {
         const index = (y * raster.width + x) * raster.channels;
         const [r, g, b] = raster.data.subarray(index, index + 3);
         if (r >= 70 && r < 150 && g < 60 && b < 90) maroon++;
@@ -143,8 +144,8 @@ function assertContentPixels(rasters, geometry) {
   for (const box of geometry.content) {
     const raster = rasters[box.side];
     let ink = 0;
-    for (let y = Math.ceil(box.y * 2); y < Math.floor((box.y + box.height) * 2); y++) {
-      for (let x = Math.ceil(box.x * 2); x < Math.floor((box.x + box.width) * 2); x++) {
+    for (let y = Math.ceil(box.y * EXPORT_SCALE); y < Math.floor((box.y + box.height) * EXPORT_SCALE); y++) {
+      for (let x = Math.ceil(box.x * EXPORT_SCALE); x < Math.floor((box.x + box.width) * EXPORT_SCALE); x++) {
         const index = (y * raster.width + x) * raster.channels;
         const [r, g, b] = raster.data.subarray(index, index + 3);
         if ((r > 35 && r < 165 && g < 140 && b < 145) || (b > 90 && b < 240 && b > r * 1.3 && b > g * 1.15)) ink++;
@@ -157,8 +158,8 @@ function assertBadgePixels(raster, geometry) {
   assert.ok(geometry.badge, 'approved card has sticker geometry');
   const { x, y, width, height } = geometry.badge;
   let green = 0;
-  for (let row = Math.ceil(y * 2); row < Math.floor((y + height) * 2); row++) {
-    for (let col = Math.ceil(Math.max(x, geometry.photoRight) * 2); col < Math.floor((x + width) * 2); col++) {
+  for (let row = Math.ceil(y * EXPORT_SCALE); row < Math.floor((y + height) * EXPORT_SCALE); row++) {
+    for (let col = Math.ceil(Math.max(x, geometry.photoRight) * EXPORT_SCALE); col < Math.floor((x + width) * EXPORT_SCALE); col++) {
       const i = (row * raster.width + col) * raster.channels;
       const [red, g, blue] = raster.data.subarray(i, i + 3);
       if (g > 90 && g > red * 1.4 && g > blue * 1.3) green++;
@@ -170,8 +171,8 @@ function assertBadgePixels(raster, geometry) {
 function assertFlagPixels(raster, geometry) {
   const { x, y, width, height } = geometry.flag;
   let red = 0, yellow = 0;
-  for (let row = Math.ceil(y * 2); row < Math.floor((y + height) * 2); row++) {
-    for (let col = Math.ceil(x * 2); col < Math.floor((x + width) * 2); col++) {
+  for (let row = Math.ceil(y * EXPORT_SCALE); row < Math.floor((y + height) * EXPORT_SCALE); row++) {
+    for (let col = Math.ceil(x * EXPORT_SCALE); col < Math.floor((x + width) * EXPORT_SCALE); col++) {
       const index = (row * raster.width + col) * raster.channels;
       const [r, g, b] = raster.data.subarray(index, index + 3);
       if (r > 130 && g < 110 && b < 100) red++;
@@ -253,7 +254,7 @@ try {
       const original = HTMLCanvasElement.prototype.toDataURL;
       HTMLCanvasElement.prototype.toDataURL = function(...args) {
         const back = document.querySelector('.card-pair--export [data-card-side=back]');
-        if (back && this.width >= 680) {
+        if (back && this.width >= 638) {
           const bounds = back.getBoundingClientRect();
           const front = document.querySelector('.card-pair--export [data-card-side=front]');
           const badge = front.querySelector('.pass-verified-badge')?.getBoundingClientRect();
@@ -388,22 +389,11 @@ try {
     await writeFile(path.join(output, 'preview.png'), Buffer.from(screenshot.data, 'base64'));
     await command('Network.setBlockedURLs', { urls: ['*jspdf*'] });
     await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Download ID Card').click()");
-    const pngName = await until(async () => (await readdir(output)).find(name => name.endsWith('.png') && name !== 'preview.png'), 'PNG fallback');
-    const png = pngRaster(await readFile(path.join(output, pngName)));
-    assert.equal(png.width, 1392, 'PNG contains both 680px sides plus gutter');
-    assertIconPixels(png, await evaluate('window.__exportGeometry'), 712);
-    // Present the combined PNG as two raster views for common front/back content checks.
-    const front = { ...png, width: 680, data: Buffer.alloc(680 * png.height * png.channels) };
-    const back = { ...front, data: Buffer.alloc(front.data.length) };
-    for (let y = 0; y < png.height; y++) {
-      png.data.copy(front.data, y * 680 * png.channels, y * png.width * png.channels, (y * png.width + 680) * png.channels);
-      png.data.copy(back.data, y * 680 * png.channels, (y * png.width + 712) * png.channels, (y * png.width + 1392) * png.channels);
-    }
-    assertContentPixels([front, back], await evaluate('window.__exportGeometry'));
-    assertFlagPixels(front, await evaluate('window.__exportGeometry'));
-    assert.equal(qrDestination(back), 'https://www.weldingthozhilalarsangam.com/', 'PNG back QR scans to official HTTPS website');
-    if (scenario.approved) assertBadgePixels(front, await evaluate('window.__exportGeometry'));
-    console.log(`PASS ${mode}: front office address, no President home address, four social rows, Tamil, mobile layout and actual PNG content`);
+    await until(async () => (await readdir(output)).filter(name => /-(FRONT|BACK)\.png$/.test(name)).length === 2, 'separate PNG fallback');
+    const pngNames = (await readdir(output)).filter(name => /-(FRONT|BACK)\.png$/.test(name));
+    const front = pngRaster(await readFile(path.join(output, pngNames.find(name => name.endsWith('-FRONT.png')))));
+    const back = pngRaster(await readFile(path.join(output, pngNames.find(name => name.endsWith('-BACK.png')))));
+    for (const raster of [front, back]) assert.deepEqual([raster.width, raster.height], [638, 1012], 'each PNG is one full-size CR80 side');
     await command('Network.setBlockedURLs', { urls: [] });
     // Wait for the old download to settle before reload; otherwise readiness can
     // observe the old DOM and try to click its transient 'Preparing' button.
@@ -415,13 +405,25 @@ try {
     const pdfName = await until(async () => (await readdir(output)).find(name => name.endsWith('.pdf')), 'PDF download');
     const pdf = await readFile(path.join(output, pdfName));
     assert.equal((pdf.toString('latin1').match(/\/Type \/Page\b/g) || []).length, 2, 'PDF contains front and back');
+    const pageSizes = [...pdf.toString('latin1').matchAll(/\/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]/g)];
+    assert.equal(pageSizes.length, 2, 'both PDF pages declare a physical card size');
+    for (const [, width, height] of pageSizes) assert.ok(
+      Math.abs(Number(width) * 25.4 / 72 - 53.98) < 0.02 && Math.abs(Number(height) * 25.4 / 72 - 85.60) < 0.02,
+      'PDF page measures 53.98 × 85.60 mm');
     const images = pdfRasters(pdf); assert.equal(images.length, 2, 'PDF embeds both card rasters');
-    assertIconPixels(images[1], await evaluate('window.__exportGeometry'));
-    assertContentPixels(images, await evaluate('window.__exportGeometry'));
-    assertFlagPixels(images[0], await evaluate('window.__exportGeometry'));
+    for (const raster of images) assert.deepEqual([raster.width, raster.height], [638, 1012], 'PDF embeds a full-resolution card side');
+    const geometry = await evaluate('window.__exportGeometry');
+    assertIconPixels(back, geometry);
+    assertContentPixels([front, back], geometry);
+    assertFlagPixels(front, geometry);
+    assert.equal(qrDestination(back), 'https://www.weldingthozhilalarsangam.com/', 'PNG back QR scans to official HTTPS website');
+    if (scenario.approved) assertBadgePixels(front, geometry);
+    assertIconPixels(images[1], geometry);
+    assertContentPixels(images, geometry);
+    assertFlagPixels(images[0], geometry);
     assert.equal(qrDestination(images[1]), 'https://www.weldingthozhilalarsangam.com/', 'PDF back QR scans to official HTTPS website');
-    if (scenario.approved) assertBadgePixels(images[0], await evaluate('window.__exportGeometry'));
-    console.log(`PASS ${mode}: two-page PDF contains all four icons, Tamil Facebook name and office without a President address section`);
+    if (scenario.approved) assertBadgePixels(images[0], geometry);
+    console.log(`PASS ${mode}: separate 638 × 1012 PNG sides and 53.98 × 85.60 mm PDF retain card content`);
     if (mode === 'missing-addresses') {
       await command('Page.navigate', { url: `${origin}/register` });
       await until(() => evaluate("document.querySelector('.form-panel form') !== null"), 'registration form');

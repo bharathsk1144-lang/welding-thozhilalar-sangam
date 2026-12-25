@@ -311,6 +311,7 @@ export default function AdminDashboardPage() {
               <h2>User List</h2>
             </div>
             <div className="table-actions">
+              <Link to="/admin/members/add" className="button-link primary">+ Add Member</Link>
               <select aria-label="District filter" value={districtFilter} onChange={handleFilterChange} disabled={!!bulkProgress}>
                 <option value="">All districts</option>
                 {districts.map((district) => (

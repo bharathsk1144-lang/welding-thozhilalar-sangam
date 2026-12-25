@@ -18,6 +18,8 @@ public sealed class UserRegistration
     public string PasswordHash { get; set; } = string.Empty;
     public string Location { get; set; } = string.Empty;
     public string Posting { get; set; } = "MEMBER";
+    public string Gender { get; set; } = string.Empty;
+    public string Occupation { get; set; } = string.Empty;
     // Granted by an admin only. Empty means no district content access.
     public string DistrictContentEditorDistrict { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
@@ -54,6 +56,10 @@ public sealed class UserRegistration
     public bool ConsentAccepted { get; set; }
     public DateTime? ConsentAcceptedAt { get; set; }
     public string? ConsentPolicyVersion { get; set; }
+    public string RegistrationSource { get; set; } = "Public";
+    public string RegisteredByAdminId { get; set; } = string.Empty;
+    public string MobileVerificationMethod { get; set; } = string.Empty;
+    public string MobileVerificationReason { get; set; } = string.Empty;
     public List<MemberEditAudit> EditHistory { get; set; } = [];
 }
 

@@ -148,7 +148,12 @@ public sealed class AdminController : ControllerBase
             user.DocumentCorrectionRequest) { Posting = PostingPolicy.Display(user.Posting),
                 AadhaarNumberMasked = _aadhaarNumbers.Mask(user.AadhaarNumberCiphertext),
                 ApprovalDecidedAt = user.ApprovalDecidedAt, ApprovalDecidedBy = user.ApprovalDecidedBy,
-                DistrictContentEditorDistrict = user.DistrictContentEditorDistrict }));
+                DistrictContentEditorDistrict = user.DistrictContentEditorDistrict,
+                RegistrationSource = user.RegistrationSource,
+                RegisteredByAdminId = user.RegisteredByAdminId,
+                MobileVerificationMethod = user.MobileVerificationMethod,
+                MobileVerificationReason = user.MobileVerificationReason,
+                Gender = user.Gender, Occupation = user.Occupation }));
     }
 
     public sealed record DistrictEditorGrantRequest(bool Enabled);

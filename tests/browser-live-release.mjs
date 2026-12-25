@@ -75,7 +75,8 @@ try {
   const header = await evaluate("(() => { const logo = document.querySelector('.brand-logo'); const flag = document.querySelector('.header-flag__canvas'); const r = flag.getBoundingClientRect(); return { logo: logo.getBoundingClientRect().toJSON(), flag: r.toJSON(), admin: document.querySelector('.nav-admin').getBoundingClientRect().toJSON(), radius: getComputedStyle(logo).borderRadius, login: document.querySelector('.nav-admin').getAttribute('href') }; })()");
   assert.ok(header.logo.width > 0 && header.logo.x < header.flag.x && header.flag.width > 0 &&
     header.flag.x >= header.admin.right && header.radius === '50%' && header.login === '/admin/login');
-  await until(() => evaluate("(() => { const canvas = document.querySelector('.header-flag__canvas'); const image = document.querySelector('.header-flag__static'); return image.complete && image.naturalWidth > 0 && canvas.getContext('2d').getImageData(240, 120, 1, 1).data[3] > 0; })()"), 'live flag frame is drawn');
+  await until(() => evaluate("(() => { const canvas = document.querySelector('.header-flag__canvas'); const image = document.querySelector('.header-flag__static'); const ctx = canvas.getContext('2d'); return image.complete && image.naturalWidth === 1536 && image.naturalHeight === 1024 && [[100,130],[500,130],[300,340]].every(([x,y]) => ctx.getImageData(x,y,1,1).data[3] > 0); })()"), 'both live flags and bottom emblem are drawn');
+  await writeFile(path.join(output, 'desktop-header.png'), Buffer.from((await command('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   const clip = { x: header.flag.x, y: header.flag.y, width: header.flag.width, height: header.flag.height, scale: 3 };
   const before = (await command('Page.captureScreenshot', { format: 'png', clip })).data;
   await pause(800);
@@ -110,6 +111,7 @@ try {
   const mobileBefore = (await command('Page.captureScreenshot', { format: 'png', clip: mobileClip })).data;
   await pause(800);
   const mobileAfter = (await command('Page.captureScreenshot', { format: 'png', clip: mobileClip })).data;
+  await writeFile(path.join(output, 'mobile-header.png'), Buffer.from((await command('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   assert.notEqual(mobileBefore, mobileAfter, 'mobile flag visibly waves');
   console.log('PASS live API health, exact approved assets, waving flag, eight About photos and desktop/mobile layout');
 } finally { socket?.close(); browser.kill(); }

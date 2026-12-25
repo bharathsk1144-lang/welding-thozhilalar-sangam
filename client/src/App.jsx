@@ -18,6 +18,7 @@ import DistrictEditorPage from './pages/DistrictEditorPage.jsx';
 import DistrictModerationPage from './pages/DistrictModerationPage.jsx';
 import DistrictOfficersAdminPage from './pages/DistrictOfficersAdminPage.jsx';
 import AboutMembersAdminPage from './pages/AboutMembersAdminPage.jsx';
+import AdminAssistedRegistrationPage from './pages/AdminAssistedRegistrationPage.jsx';
 
 export default function App() {
   return (
@@ -40,6 +41,7 @@ export default function App() {
       <Route path="/id-card/:userId" element={<IdCardPage />} />
       <Route path="/admin/login" element={<AdminLoginPage />} />
       <Route path="/admin/website-content" element={<ProtectedRoute><WebsiteContentPage /></ProtectedRoute>} />
+      <Route path="/admin/members/add" element={<ProtectedRoute><AdminAssistedRegistrationPage /></ProtectedRoute>} />
       <Route
         path="/admin/dashboard"
         element={

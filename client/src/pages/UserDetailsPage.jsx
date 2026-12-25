@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import AppShell from '../components/AppShell.jsx';
-import MembershipIdCard, { downloadIdCard } from '../components/MembershipIdCard.jsx';
+import MembershipIdCard, { downloadIdCard, downloadIdCardPng } from '../components/MembershipIdCard.jsx';
 import { api, privateImage } from '../api/client.js';
 import { memberIdDisplay } from '../api/memberId.js';
 import ProtectedImage from '../components/ProtectedImage.jsx';
@@ -135,7 +135,7 @@ export default function UserDetailsPage() {
       const result = await downloadIdCard(cardRef.current, memberIdDisplay(card || user));
       setDownloadMessage(
         result?.type === 'png'
-          ? 'PDF download failed. A PNG with both sides was downloaded instead.'
+          ? 'PDF download failed. Separate front and back PNG files were downloaded instead.'
           : 'Both sides of your ID card downloaded successfully.'
       );
     } catch (err) {
@@ -143,6 +143,15 @@ export default function UserDetailsPage() {
     } finally {
       setDownloading(false);
     }
+  }
+
+  async function handlePng(side) {
+    setDownloading(true); setDownloadError(''); setDownloadMessage('');
+    try {
+      await downloadIdCardPng(cardRef.current, memberIdDisplay(card || user), side);
+      setDownloadMessage(`${side === 'front' ? 'Front' : 'Back'} PNG downloaded at print resolution.`);
+    } catch (err) { setDownloadError(err.message); }
+    finally { setDownloading(false); }
   }
 
   async function setApproval(decision) {
@@ -266,6 +275,14 @@ export default function UserDetailsPage() {
                 {aadhaarError && <p role="alert">{aadhaarError}</p>}
               </div>
               <Detail label="Verification Status" value={user.verificationStatus || 'Pending'} />
+              <Detail label="Registration source" value={user.registrationSource || 'Public'} />
+              {user.registrationSource === 'Admin Assisted' && <>
+                <Detail label="Registered by admin" value={user.registeredByAdminId} />
+                <Detail label="Mobile check method" value={user.mobileVerificationMethod} />
+                <Detail label="Offline check reason" value={user.mobileVerificationReason} wide />
+                <Detail label="Gender" value={user.gender} />
+                <Detail label="Occupation" value={user.occupation} />
+              </>}
               <Detail label="Approval decision by" value={user.approvalDecidedBy} />
               <Detail label="Approval decision at" value={user.approvalDecidedAt ? new Date(user.approvalDecidedAt).toLocaleString() : ''} />
               <Detail label="Approved for VERIFIED badge" value={card?.isApproved ? 'Yes' : 'No'} />
@@ -286,6 +303,11 @@ export default function UserDetailsPage() {
               <button className="secondary" disabled={!card || downloading} onClick={handleDownload}>
                 {downloading ? 'Preparing Download...' : 'Download ID Card'}
               </button>
+              {card?.isApproved && <>
+                <button className="secondary" disabled={downloading} onClick={() => handlePng('front')}>Download Front PNG</button>
+                <button className="secondary" disabled={downloading} onClick={() => handlePng('back')}>Download Back PNG</button>
+                <button className="secondary" onClick={() => window.print()}>Print ID Card</button>
+              </>}
             </div>
 
             <div className="photo-grid">

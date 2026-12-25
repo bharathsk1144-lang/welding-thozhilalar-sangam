@@ -79,12 +79,16 @@ try {
   const details = await evaluate("(() => { const flag = document.querySelector('.header-flag'); const logo = document.querySelector('.brand-logo'); const r = flag.getBoundingClientRect(); return { flagRect: r.toJSON(), logoRect: logo.getBoundingClientRect().toJSON(), adminRect: document.querySelector('.nav-admin').getBoundingClientRect().toJSON(), logoRadius: getComputedStyle(logo).borderRadius }; })()");
   assert.ok(details.flagRect.width >= 80 && details.flagRect.height > 0 && details.logoRect.right < details.flagRect.left && details.adminRect.right <= details.flagRect.left, 'logo left, flag right, Admin unobstructed');
   assert.equal(details.logoRadius, '50%');
+  await until(() => evaluate("(() => { const canvas = document.querySelector('.header-flag__canvas'); const image = document.querySelector('.header-flag__static'); return image.complete && image.naturalWidth === 1536 && image.naturalHeight === 1024 && canvas.getContext('2d').getImageData(100, 130, 1, 1).data[3] > 0; })()"), 'complete official artwork is loaded and drawn');
+  assert.ok(await evaluate("(() => { const c = document.querySelector('.header-flag__canvas').getContext('2d'); const left = c.getImageData(100,130,1,1).data; const right = c.getImageData(500,130,1,1).data; const emblem = c.getImageData(300,340,1,1).data; return left[0] > 80 && left[1] < 40 && right[0] > 80 && right[1] < 40 && emblem[0] > 150 && emblem[1] > 100 && emblem[3] > 200; })()"), 'both red flags and golden bottom emblem are drawn');
+  assert.ok(await evaluate("(() => { const flag = document.querySelector('.header-flag'); const canvas = flag.querySelector('canvas'); const still = flag.querySelector('img'); return canvas.width / canvas.height === 1.5 && getComputedStyle(flag).overflow === 'visible' && getComputedStyle(still).objectFit === 'contain'; })()"), 'full aspect ratio and uncropped fallback');
   const clip = { ...details.flagRect, scale: 3 };
   const before = (await command('Page.captureScreenshot', { format: 'png', clip })).data;
   await pause(800);
   const after = (await command('Page.captureScreenshot', { format: 'png', clip })).data;
   await writeFile(path.join(root, 'artifacts/flag-wave-before.png'), Buffer.from(before, 'base64'));
   await writeFile(path.join(root, 'artifacts/flag-wave-after.png'), Buffer.from(after, 'base64'));
+  await writeFile(path.join(root, 'artifacts/header-double-flag-desktop.png'), Buffer.from((await command('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   assert.notEqual(createHash('sha256').update(before).digest('hex'), createHash('sha256').update(after).digest('hex'), 'flag visibly waves');
   await command('Page.navigate', { url: `${origin}/about` });
   await until(() => evaluate("document.querySelectorAll('.about-members__grid img').length === 8"), 'eight verified cards');
@@ -114,6 +118,7 @@ try {
   await pause(800);
   const mobileAfter = (await command('Page.captureScreenshot', { format: 'png', clip: mobileFlag })).data;
   assert.notEqual(mobileBefore, mobileAfter, 'flag waves in the mobile header');
+  await writeFile(path.join(root, 'artifacts/header-double-flag-mobile.png'), Buffer.from((await command('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   await command('Emulation.setDeviceMetricsOverride', { width: 320, height: 700, deviceScaleFactor: 1, mobile: true });
   assert.ok(await evaluate("(() => { const logo = document.querySelector('.brand-logo').getBoundingClientRect(); const flag = document.querySelector('.header-flag').getBoundingClientRect(); const menu = document.querySelector('.menu-toggle').getBoundingClientRect(); return logo.right < menu.left && menu.right <= flag.left && flag.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth; })()"), 'logo, Menu and flag fit at 320px');
   await evaluate("document.querySelector('.menu-toggle').click()");

@@ -125,10 +125,10 @@ button:disabled {
 
 .brand-marks { align-items: center; display: flex; flex: 0 0 auto; gap: 7px; }
 .topnav .nav-admin { display: inline-flex; align-items: center; justify-content: center; }
-.header-flag { display: block; flex: 0 0 96px; width: 96px; height: 72px; overflow: hidden; }
+.header-flag { display: block; flex: 0 0 132px; width: 132px; height: 88px; overflow: visible; }
 .header-flag__canvas { display: block; width: 100%; height: 100%; }
-.header-flag__still { display: none; position: relative; width: 72px; height: 72px; margin: auto; overflow: hidden; }
-.header-flag__static { display: block; width: 144px; height: 96px; max-width: none; }
+.header-flag__still { display: none; width: 100%; height: 100%; }
+.header-flag__static { display: block; width: 100%; height: 100%; object-fit: contain; }
 @media (prefers-reduced-motion: reduce) { .header-flag__canvas { display: none; } .header-flag__still { display: block; } }
 
 .brand-logo {
@@ -1639,9 +1639,7 @@ figcaption {
     width: 50px;
   }
 
-  .header-flag { flex-basis: 64px; width: 64px; height: 48px; }
-  .header-flag__still { width: 48px; height: 48px; }
-  .header-flag__static { width: 96px; height: 64px; }
+  .header-flag { flex-basis: 120px; width: 120px; height: 80px; }
 
   .topnav {
     display: grid;
