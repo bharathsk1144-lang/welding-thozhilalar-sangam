@@ -44,6 +44,11 @@ const mock = createServer((request, response) => {
   if (request.method === 'GET' && request.url === '/api/auth/registration-options') {
     response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ otpEnabled: registrationOtpEnabled })); return;
   }
+  if (request.method === 'GET' && request.url === `/api/admin/districts/${encodeURIComponent(card.district)}/approved-id-cards`) {
+    response.setHeader('Content-Type', 'application/json');
+    response.end(JSON.stringify({ district: card.district, count: card.isApproved ? 1 : 0,
+      cards: card.isApproved ? [{ id: card.id, memberId: card.memberId }] : [] })); return;
+  }
   if (request.method === 'GET' && request.url === '/api/website-content') {
     response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({
       aboutMarkdown: readFileSync(path.join(root, 'client', 'src', 'content', 'about-tamil.md'), 'utf8'), gallery: [], products: [], revision: 0
@@ -424,6 +429,26 @@ try {
     assert.equal(qrDestination(images[1]), 'https://www.weldingthozhilalarsangam.com/', 'PDF back QR scans to official HTTPS website');
     if (scenario.approved) assertBadgePixels(images[0], geometry);
     console.log(`PASS ${mode}: separate 638 × 1012 PNG sides and 53.98 × 85.60 mm PDF retain card content`);
+    if (mode === 'corrected-member') {
+      const zip = await evaluate(`(async () => {
+        const { buildDistrictCardZip } = await import('/src/api/bulkIdCards.js');
+        const result = await buildDistrictCardZip('Madurai');
+        const bytes = new Uint8Array(await result.blob.arrayBuffer());
+        const text = new TextDecoder('latin1').decode(bytes);
+        return { count: result.count, signature: String.fromCharCode(...bytes.slice(0, 4)),
+          filename: text.includes('WTS-IDCARD-WTS-2026-000001'), pdf: text.includes('%PDF-'),
+          pageSizes: [...text.matchAll(/\\/MediaBox\\s*\\[0 0 ([\\d.]+) ([\\d.]+)\\]/g)].map((match) => match.slice(1).map(Number)),
+          festival: text.includes('Happy New Year 2027') };
+      })()`);
+      assert.equal(zip.count, 1, 'bulk ZIP contains one approved synthetic member');
+      assert.equal(zip.signature, 'PK\u0003\u0004', 'bulk output is a ZIP file');
+      assert.ok(zip.filename && zip.pdf && !zip.festival, 'ZIP contains the ID card PDF without festival decorations');
+      assert.equal(zip.pageSizes.length, 2, 'bulk card PDF has both sides');
+      for (const [width, height] of zip.pageSizes) assert.ok(
+        Math.abs(width * 25.4 / 72 - 53.98) < 0.02 && Math.abs(height * 25.4 / 72 - 85.60) < 0.02,
+        'bulk PDF preserves CR80 physical size');
+      console.log('PASS synthetic admin bulk ZIP: approved card, both CR80 pages, no festival artwork');
+    }
     if (mode === 'missing-addresses') {
       await command('Page.navigate', { url: `${origin}/register` });
       await until(() => evaluate("document.querySelector('.form-panel form') !== null"), 'registration form');
