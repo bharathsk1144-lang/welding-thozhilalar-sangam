@@ -2,7 +2,7 @@ import { branding } from '../config/branding.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppShell from '../components/AppShell.jsx';
-import MembershipIdCard, { downloadIdCard, downloadIdCardPng } from '../components/MembershipIdCard.jsx';
+import MembershipIdCard, { downloadIdCard, downloadIdCardPng, printIdCard } from '../components/MembershipIdCard.jsx';
 import { api } from '../api/client.js';
 import { memberIdDisplay } from '../api/memberId.js';
 import { inspectImage } from '../api/imageSuitability.js';
@@ -71,7 +71,7 @@ export default function MyIdCardPage() {
           : 'Both sides of your ID card downloaded successfully.'
       );
     } catch (err) {
-      setDownloadError(`ID card download failed. Please try again or use Print. ${err.message || ''}`.trim());
+      setDownloadError(`ID card download failed. ${err.message || 'Please retry.'}`);
     } finally {
       setDownloading(false);
     }
@@ -81,6 +81,13 @@ export default function MyIdCardPage() {
     setDownloading(true); setDownloadError('');
     try { await downloadIdCardPng(cardRef.current, memberIdDisplay(card), side); setMessage(`${side} PNG downloaded.`); }
     catch (err) { setDownloadError(err.message); }
+    finally { setDownloading(false); }
+  }
+
+  async function handlePrint() {
+    setDownloading(true); setDownloadError('');
+    try { await printIdCard(cardRef.current); }
+    catch (err) { setDownloadError(err.message || 'Unable to prepare the card for printing. Please retry.'); }
     finally { setDownloading(false); }
   }
 
@@ -158,7 +165,7 @@ export default function MyIdCardPage() {
               </button>
               <button className="secondary" disabled={downloading} onClick={() => handlePng('front')}>Download Front PNG</button>
               <button className="secondary" disabled={downloading} onClick={() => handlePng('back')}>Download Back PNG</button>
-              <button className="secondary" onClick={() => window.print()}>Print ID Card</button>
+              <button className="secondary" disabled={downloading} onClick={handlePrint}>Print ID Card</button>
               {getUserSession()?.districtContentEditorDistrict && <Link to="/district/editor" className="button-link secondary">District Content Editor</Link>}
               <Link to="/" className="button-link secondary">Back to Home</Link>
               <button className="secondary" onClick={handleLogout}>Logout</button>

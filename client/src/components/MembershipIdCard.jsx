@@ -96,7 +96,9 @@ async function ready(root) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   if (root.querySelector('[data-signature-unavailable="true"]')) throw new Error('Officer signature is unavailable. Please retry.');
-  if (document.fonts) await Promise.race([document.fonts.ready, new Promise((resolve) => setTimeout(resolve, 3000))]);
+  if (document.fonts) {
+    await Promise.race([document.fonts.ready, new Promise((_, reject) => setTimeout(() => reject(new Error('Card fonts are still loading. Please retry.')), 12000))]);
+  }
   await Promise.all([...root.querySelectorAll('img')].map((img) => {
     if (img.complete) return Promise.resolve();
     return new Promise((resolve) => {
@@ -109,26 +111,40 @@ async function ready(root) {
   if (badge && (!badge.complete || badge.naturalWidth === 0)) throw new Error('VERIFIED sticker is still loading. Please retry.');
   const flag = root.querySelector('.pass-brand__flag');
   if (flag && (!flag.complete || flag.naturalWidth === 0)) throw new Error('Association flag is still loading. Please retry.');
+  if ([...root.querySelectorAll('img')].some((img) => !img.complete || img.naturalWidth === 0))
+    throw new Error('A card image could not load. Check your connection and retry.');
+}
+
+function overflowingFields(side) {
+  const bottom = side.getBoundingClientRect().bottom - 5;
+  const fields = [...side.querySelectorAll('.pass-field')].filter((field) => {
+    const value = field.querySelector('dd');
+    const lineHeight = parseFloat(getComputedStyle(value).lineHeight) || 13;
+    const lines = value.getBoundingClientRect().height / lineHeight;
+    return field.getBoundingClientRect().bottom > bottom || lines > (field.classList.contains('pass-address') ? 3 : 2);
+  });
+  return fields.map((field) => field.querySelector('dt')?.textContent?.replace(/\s*:\s*$/, '').trim()).filter(Boolean).slice(0, 4);
+}
+
+function fitCardSide(side) {
+  for (const density of ['', 'member-pass--compact', 'member-pass--tight']) {
+    side.classList.remove('member-pass--compact', 'member-pass--tight');
+    if (density) side.classList.add(density);
+    // Reading layout after each change makes this independent of mobile preview width.
+    if (side.scrollHeight <= side.clientHeight + 1) return;
+  }
+  const labels = overflowingFields(side);
+  const sideName = side.dataset.cardSide === 'front' ? 'front' : 'back';
+  throw new Error(`${sideName} card details exceed the safe print area${labels.length ? ` (${labels.join(', ')})` : ''}. Ask an authorized administrator to correct the member details, then retry the export.`);
 }
 
 async function renderCardCanvases(root) {
-  if (!root) throw new Error('Card preview is not ready.');
-  await ready(root);
-  const { default: html2canvas } = await import('html2canvas');
-  // A fixed export size keeps the downloaded card identical on mobile and desktop.
-  const clone = root.cloneNode(true);
-  clone.classList.add('card-pair--export');
-  Object.assign(clone.style, { position: 'fixed', left: '-10000px', top: '0', width: '760px', margin: '0' });
-  clone.setAttribute('aria-hidden', 'true');
-  document.body.appendChild(clone);
+  const { clone, sides } = await fittedCardClone(root);
   try {
-    await ready(clone);
-    const sides = [...clone.querySelectorAll('[data-card-side]')];
-    if (sides.length !== 2) throw new Error('Both card sides are required.');
+    const { default: html2canvas } = await import('html2canvas');
     const canvases = [];
     for (const side of sides) {
-      if (side.scrollHeight > side.clientHeight + 1) throw new Error('Card content exceeds the printable area. Shorten overflowing details before export.');
-      const rendered = await html2canvas(side, { backgroundColor: '#FFF8E5', scale: 3, useCORS: true, imageTimeout: 10000, logging: false });
+      const rendered = await html2canvas(side, { backgroundColor: '#FFF8E5', scale: 3, windowWidth: 760, useCORS: true, imageTimeout: 10000, logging: false });
       const card = document.createElement('canvas');
       card.width = CARD_WIDTH_PX;
       card.height = CARD_HEIGHT_PX;
@@ -140,6 +156,47 @@ async function renderCardCanvases(root) {
     }
     return { canvases, cleanup: () => clone.remove() };
   } catch (error) { clone.remove(); throw error; }
+}
+
+async function fittedCardClone(root) {
+  if (!root) throw new Error('Card preview is not ready.');
+  await ready(root);
+  // A fixed export size keeps the downloaded card identical on mobile and desktop.
+  const clone = root.cloneNode(true);
+  clone.classList.add('card-pair--export');
+  Object.assign(clone.style, { position: 'fixed', left: '-10000px', top: '0', width: '760px', margin: '0', textSizeAdjust: 'none', webkitTextSizeAdjust: 'none' });
+  clone.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(clone);
+  try {
+    await ready(clone);
+    const sides = [...clone.querySelectorAll('[data-card-side]')];
+    if (sides.length !== 2) throw new Error('Both card sides are required.');
+    sides.forEach(fitCardSide);
+    return { clone, sides };
+  } catch (error) { clone.remove(); throw error; }
+}
+
+let pendingPrint = null;
+export function printIdCard(root) {
+  if (pendingPrint) return pendingPrint;
+  pendingPrint = (async () => {
+    const { clone, sides } = await fittedCardClone(root);
+    const visibleSides = [...root.querySelectorAll('[data-card-side]')];
+    const originalClasses = visibleSides.map((side) => side.className);
+    try {
+      visibleSides.forEach((side, index) => { side.className = sides[index].className; });
+      await new Promise((resolve) => {
+        const timer = setTimeout(finish, 30000);
+        function finish() { clearTimeout(timer); window.removeEventListener('afterprint', finish); resolve(); }
+        window.addEventListener('afterprint', finish);
+        window.print();
+      });
+    } finally {
+      visibleSides.forEach((side, index) => { side.className = originalClasses[index]; });
+      clone.remove();
+    }
+  })().finally(() => { pendingPrint = null; });
+  return pendingPrint;
 }
 
 async function pdfFromCanvases(canvases) {

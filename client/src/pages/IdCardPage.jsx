@@ -2,7 +2,7 @@ import { branding } from '../config/branding.js';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import AppShell from '../components/AppShell.jsx';
-import MembershipIdCard, { downloadIdCard, downloadIdCardPng } from '../components/MembershipIdCard.jsx';
+import MembershipIdCard, { downloadIdCard, downloadIdCardPng, printIdCard } from '../components/MembershipIdCard.jsx';
 import { api } from '../api/client.js';
 import { memberIdDisplay } from '../api/memberId.js';
 
@@ -40,7 +40,7 @@ export default function IdCardPage() {
           : 'Both sides of your ID card downloaded successfully.'
       );
     } catch (err) {
-      setDownloadError(`ID card download failed. Please try again or use Print. ${err.message || ''}`.trim());
+      setDownloadError(`ID card download failed. ${err.message || 'Please retry.'}`);
     } finally {
       setDownloading(false);
     }
@@ -50,6 +50,13 @@ export default function IdCardPage() {
     setDownloading(true); setDownloadError('');
     try { await downloadIdCardPng(cardRef.current, memberIdDisplay(card), side); setDownloadMessage(`${side} PNG downloaded.`); }
     catch (err) { setDownloadError(err.message); }
+    finally { setDownloading(false); }
+  }
+
+  async function handlePrint() {
+    setDownloading(true); setDownloadError('');
+    try { await printIdCard(cardRef.current); }
+    catch (err) { setDownloadError(err.message || 'Unable to prepare the card for printing. Please retry.'); }
     finally { setDownloading(false); }
   }
 
@@ -99,7 +106,7 @@ export default function IdCardPage() {
               </button>
               <button className="secondary" disabled={downloading} onClick={() => handlePng('front')}>Download Front PNG</button>
               <button className="secondary" disabled={downloading} onClick={() => handlePng('back')}>Download Back PNG</button>
-              <button className="secondary" onClick={() => window.print()}>Print</button>
+              <button className="secondary" disabled={downloading} onClick={handlePrint}>Print</button>
               <Link to="/" className="button-link secondary">Back to Home</Link>
             </div>
 
