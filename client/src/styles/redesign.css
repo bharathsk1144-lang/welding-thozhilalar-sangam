@@ -290,6 +290,9 @@ input[readonly] { background: #eeeae0; color: #59554c; border-style: dashed; cur
   .home-section { padding: 42px 22px; }
   .home-section h2 { font-size: 25px; line-height: 1.85; }
   .home-about, .home-organization, .home-contact, .membership-banner { grid-template-columns: 1fr; gap: 16px; }
+  .home-contact { grid-template-columns: minmax(0, 1fr); }
+  .home-contact > div { min-width: 0; }
+  .home-contact a { overflow-wrap: anywhere; }
   .home-about h2 { margin-bottom: 0; }
   .home-section p { font-size: 12px; }
   .section-heading { display: block; }

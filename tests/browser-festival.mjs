@@ -74,6 +74,10 @@ try {
   await writeFile(path.join(root, 'artifacts', 'festival-admin-banner.png'), Buffer.from(admin.data, 'base64'));
   await evaluate("document.querySelector('.festival-banner__close').click()");
   assert.equal(await evaluate("document.querySelector('.festival-banner--admin') === null"), true);
+  await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await command('Page.navigate', { url: 'http://127.0.0.1:5173/' });
+  await until("document.querySelector('.home-contact') !== null");
+  assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth && innerWidth === 390"), 'actual homepage content and festival banner fit a 390px mobile viewport');
   console.log(`PASS festival desktop dialog, 390px mobile layout, focus, dismissal, and admin banner; ${JSON.stringify(metrics)}`);
 } finally {
   socket?.close(); chrome.kill();

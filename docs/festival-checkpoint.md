@@ -13,6 +13,7 @@ Branch: `feature/final-client-corrections`. The registration fix is committed as
 
 - `node --test client/src/config/FestivalCampaignConfig.test.js` passed phase boundaries and expiry.
 - `node tests/browser-festival.mjs` passed desktop, 390 px and 320 px Chrome emulation, no horizontal overflow, reachable controls, session dismissal, official images, and home/member/admin banners.
+- A live mobile smoke check revealed that the existing homepage contact email widened the document. The contact grid now wraps within 390 px; the focused browser test covers the actual homepage after dismissal.
 - Screenshots: `artifacts/festival-desktop.png`, `artifacts/festival-mobile.png`, `artifacts/festival-mobile-bottom.png`, `artifacts/festival-admin-banner.png`. These are local browser emulation, not real Android screenshots.
 
 ## Next
