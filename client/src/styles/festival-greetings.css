@@ -1,0 +1,145 @@
+.festival-overlay, .festival-banner { --festival-maroon: #310b19; --festival-burgundy: #650f24; --festival-champagne: #f4d58d; --festival-gold: #d4af37; --festival-ivory: #fff5df; }
+.festival-overlay { position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center; padding: 16px; background: #13030be0; backdrop-filter: blur(7px); animation: festival-veil-in .35s ease both; }
+.festival-overlay--closing { animation: festival-veil-out .17s ease both; }
+.festival-dialog { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, .86fr); width: min(1100px, 100%); max-height: calc(100dvh - 32px); overflow: hidden; border: 1px solid #e2bd63; border-radius: 12px; color: var(--festival-ivory); background: radial-gradient(circle at 20% 15%, #751b34 0, #310b19 55%, #1c0711 100%); box-shadow: 0 30px 90px #000a, inset 0 0 0 6px #310b19, inset 0 0 0 7px #a77b31; animation: festival-rise .45s cubic-bezier(.2,.8,.2,1) both; }
+.festival-dialog::after { content: ''; position: absolute; inset: 13px; border: 1px solid #d4af3760; border-radius: 4px; pointer-events: none; }
+.festival-dialog__art { grid-column: 2; grid-row: 1; min-height: 630px; background: linear-gradient(90deg, #310b19 0%, #310b1900 28%), url('/images/festival-scene.webp') 72% center / cover no-repeat; }
+.festival-dialog__content { z-index: 1; grid-column: 1; grid-row: 1; overflow-y: auto; padding: clamp(28px, 4vw, 52px); padding-right: 12px; scrollbar-color: #d4af37 #310b19; }
+.festival-dialog__close { position: absolute; z-index: 3; right: 22px; top: 21px; display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid #f4d58d9c; border-radius: 50%; background: #310b19c4; color: var(--festival-ivory); font-size: 27px; line-height: 1; cursor: pointer; }
+.festival-dialog__close:hover, .festival-dialog__close:focus-visible { background: #803147; outline: 2px solid var(--festival-champagne); outline-offset: 2px; }
+.festival-dialog__brand { display: flex; align-items: center; gap: 13px; padding-right: 12px; margin-bottom: 16px; }
+.festival-dialog__brand > img:first-child { width: 60px; height: 60px; object-fit: contain; filter: drop-shadow(0 3px 7px #0008); }
+.festival-dialog__brand > div { display: grid; gap: 3px; min-width: 0; }
+.festival-dialog__brand strong { color: var(--festival-champagne); font-size: clamp(12px, 1.2vw, 16px); line-height: 1.45; }
+.festival-dialog__brand span { font-size: 9px; letter-spacing: .14em; text-transform: uppercase; }
+.festival-dialog__flag { width: 74px; height: 54px; margin-left: auto; object-fit: contain; }
+.festival-dialog__phase { margin: 0; color: var(--festival-champagne); font-size: 11px; letter-spacing: .09em; }
+.festival-dialog__year { margin: 12px 0 -10px; color: transparent; background: linear-gradient(130deg, #fff5df, #d4af37 45%, #fff0b5 70%, #9d721e); background-clip: text; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(68px, 10vw, 130px); line-height: .92; font-weight: 700; letter-spacing: -.06em; text-shadow: 0 10px 35px #e7aa3e27; }
+.festival-dialog h1 { margin: 16px 0 10px; color: var(--festival-champagne); font-family: Georgia, 'Times New Roman', serif; font-size: clamp(23px, 2.6vw, 37px); line-height: 1.2; font-weight: 500; letter-spacing: -.025em; }
+.festival-dialog h1 span { display: block; }
+.festival-dialog__tamil-heading { margin: 10px 0; color: var(--festival-ivory); font-size: clamp(16px, 1.5vw, 20px); line-height: 1.65; font-weight: 700; }
+.festival-dialog__rule { width: min(240px, 70%); height: 1px; margin: 18px 0; background: linear-gradient(90deg, transparent, #f4d58d, transparent); }
+.festival-dialog__wish { max-width: 530px; margin: 11px 0; color: #fff4e6; font-size: clamp(12px, 1vw, 14px); line-height: 1.7; }
+.festival-dialog__wish--english { color: #ead4be; font-size: 12px; line-height: 1.55; }
+.festival-dialog__signature { margin: 16px 0; color: var(--festival-champagne); font-size: 13px; font-weight: 700; }
+.festival-dialog__continue { min-height: 48px; padding: 12px 20px; border: 1px solid #f9e7ad; border-radius: 3px; color: #32101b; background: linear-gradient(115deg, #f7e4ad, #d4af37 55%, #f7e4ad); box-shadow: 0 6px 18px #09020552; font-size: 13px; font-weight: 800; cursor: pointer; }
+.festival-dialog__continue span { margin-left: 12px; font-size: 18px; }
+.festival-dialog__continue:hover, .festival-dialog__continue:focus-visible { filter: brightness(1.12); outline: 2px solid #fff5df; outline-offset: 3px; }
+.festival-banner { position: relative; display: flex; align-items: center; gap: 18px; width: min(1200px, calc(100% - 32px)); min-height: 96px; margin: 20px auto; padding: 14px 54px 14px 22px; overflow: hidden; border: 1px solid #d4af37; border-radius: 6px; background: radial-gradient(circle at 88% 20%, #8c27399c, transparent 32%), linear-gradient(110deg, #310b19, #650f24 65%, #310b19); box-shadow: 0 9px 26px #310b1925; color: var(--festival-ivory); }
+.festival-banner::before { content: ''; position: absolute; inset: 5px; border: 1px solid #d4af3768; pointer-events: none; }
+.festival-banner::after { content: ''; position: absolute; right: 8%; top: 6%; width: 150px; height: 75px; background: radial-gradient(circle, #f4d58d82 1px, transparent 2px) 0 0/21px 21px; opacity: .35; pointer-events: none; animation: festival-glimmer 6s ease-in-out infinite; }
+.festival-banner__marks { z-index: 1; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.festival-banner__marks img { object-fit: contain; max-height: 53px; }
+.festival-banner__copy { z-index: 1; display: grid; gap: 3px; min-width: 0; }
+.festival-banner__eyebrow { color: #f4d58d; font-size: 10px; letter-spacing: .15em; text-transform: uppercase; }
+.festival-banner__copy strong { color: #fff1bb; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(17px, 2vw, 24px); font-weight: 500; }
+.festival-banner__copy i { font-style: normal; color: #d4af37; }
+.festival-banner__copy [lang='ta'] { font-size: 11px; line-height: 1.4; }
+.festival-banner__close { z-index: 1; position: absolute; right: 12px; top: 12px; width: 34px; height: 34px; border: 1px solid #f4d58d80; border-radius: 50%; background: #310b1966; color: #fff5df; font-size: 22px; cursor: pointer; }
+.festival-banner__close:focus-visible { outline: 2px solid #fff5df; outline-offset: 2px; }
+@keyframes festival-veil-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes festival-veil-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes festival-rise { from { opacity: 0; transform: translateY(18px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes festival-glimmer { 50% { opacity: .7; } }
+@media (max-width: 700px) {
+  .festival-overlay { padding: 8px; align-items: center; }
+  .festival-dialog { display: flex; flex-direction: column; width: 100%; max-height: calc(100dvh - 16px); overflow-y: auto; border-radius: 7px; }
+  .festival-dialog__art { flex: 0 0 148px; min-height: 148px; background: linear-gradient(0deg, #310b19 0, #310b1900 55%), url('/images/festival-scene.webp') right 42% / cover no-repeat; }
+  .festival-dialog__content { overflow: visible; padding: 4px 22px 22px; }
+  .festival-dialog__brand { margin: 0 0 12px; }
+  .festival-dialog__brand > img:first-child { width: 48px; height: 48px; }
+  .festival-dialog__flag { width: 58px; height: 42px; }
+  .festival-dialog__year { font-size: clamp(60px, 17vw, 88px); margin-top: 8px; }
+  .festival-dialog h1 { font-size: clamp(23px, 6.2vw, 31px); margin: 10px 0; }
+  .festival-dialog__tamil-heading { font-size: 16px; }
+  .festival-dialog__wish { font-size: 12px; line-height: 1.65; }
+  .festival-dialog__continue { position: sticky; bottom: 0; width: 100%; margin-top: 6px; }
+  .festival-dialog__close { position: fixed; right: 19px; top: 19px; }
+  .festival-banner { width: calc(100% - 24px); gap: 10px; padding: 13px 45px 13px 13px; }
+  .festival-banner__marks { display: grid; gap: 2px; }
+  .festival-banner__marks img:first-child { width: 42px; height: 42px; }
+  .festival-banner__marks img:last-child { width: 48px; height: 29px; }
+  .festival-banner__eyebrow { font-size: 8px; letter-spacing: .08em; }
+  .festival-banner__copy strong { font-size: 17px; line-height: 1.2; }
+  .festival-banner__copy [lang='ta'] { font-size: 10px; }
+}
+@media (max-width: 350px) { .festival-dialog__art { flex-basis: 105px; min-height: 105px; } .festival-dialog__content { padding-inline: 16px; } .festival-dialog__year { font-size: 58px; } .festival-banner__copy strong { font-size: 15px; } }
+@media (prefers-reduced-motion: reduce) { .festival-overlay, .festival-dialog, .festival-banner::after { animation: none !important; } .festival-dialog__continue { scroll-behavior: auto; } }
+@media print { .festival-overlay, .festival-banner { display: none !important; } }
+
+/* Centered festival composition based on the approved maroon and gold artwork. */
+.festival-dialog {
+  display: block;
+  width: min(1320px, 100%);
+  height: min(830px, calc(100dvh - 32px));
+  max-height: calc(100dvh - 32px);
+  border: 3px solid #f4d58d;
+  border-radius: 28px;
+  background: #310b19;
+  box-shadow: 0 24px 80px #080105bb, 0 0 30px #f4bd4688, inset 0 0 0 5px #9d4c22, inset 0 0 0 8px #f4d58d;
+}
+.festival-dialog::after { inset: 15px; border: 1px solid #d4af378c; border-radius: 17px; }
+.festival-dialog__art {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  background: linear-gradient(90deg, #310b1900 0%, #310b1933 24%, #310b19b8 35%, #310b19d9 50%, #310b19b8 65%, #310b1933 78%, #310b1900 100%), url('/images/festival-scene.webp') center / cover no-repeat;
+}
+.festival-dialog__content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(670px, 100%);
+  height: 100%;
+  margin: 0 auto;
+  padding: 26px 24px 30px;
+  overflow-y: auto;
+  text-align: center;
+  scrollbar-width: thin;
+}
+.festival-dialog__brand { justify-content: center; width: 100%; margin: 0 0 9px; padding: 0; gap: 14px; }
+.festival-dialog__brand > img:first-child { width: 72px; height: 72px; }
+.festival-dialog__brand > div { order: 2; }
+.festival-dialog__brand strong { font-size: clamp(17px, 2vw, 25px); line-height: 1.25; text-shadow: 0 2px 5px #19050b; }
+.festival-dialog__brand span { font-size: 10px; font-weight: 700; letter-spacing: .08em; }
+.festival-dialog__flag { order: 3; width: 99px; height: 69px; margin: 0; }
+.festival-dialog__phase { font-size: 11px; font-weight: 700; letter-spacing: .03em; }
+.festival-dialog h1 { margin: 6px 0 13px; color: #f4d58d; font-size: clamp(28px, 4.5vw, 60px); line-height: 1.01; font-weight: 700; text-shadow: 0 3px 9px #19050b, 0 0 24px #d4af3760; }
+.festival-dialog h1 span:first-child { color: #fff5df; font-size: .58em; font-style: italic; font-weight: 400; }
+.festival-dialog h1 span:last-child { font-size: .81em; }
+.festival-dialog h1 em { font-style: normal; color: #ffdf7e; }
+.festival-dialog__tamil-heading { max-width: 620px; margin: 0 0 4px; padding: 8px 20px; border: 2px solid #d4af37; border-radius: 30px; background: linear-gradient(100deg, #fff5df, #f4d58d 54%, #fff5df); color: #650f24; font-size: clamp(15px, 1.6vw, 21px); line-height: 1.35; box-shadow: 0 4px 14px #13030994; }
+.festival-dialog__rule { width: min(300px, 70%); margin: 11px 0; }
+.festival-dialog__wish { max-width: 590px; margin: 4px 0; font-size: clamp(12px, 1.15vw, 15px); line-height: 1.55; text-shadow: 0 1px 4px #18030c; }
+.festival-dialog__wish--english { max-width: 580px; color: #f3dfc9; font-size: clamp(11px, .95vw, 13px); line-height: 1.45; }
+.festival-dialog__signature { margin: 11px 0 13px; color: #f4d58d; font-size: 14px; text-shadow: 0 1px 3px #130309; }
+.festival-dialog__continue { min-width: min(500px, 100%); margin-top: auto; padding: 13px 22px; border: 2px solid #f4d58d; border-radius: 40px; background: linear-gradient(#730e24, #51071b); color: #fff5df; font-size: clamp(13px, 1.4vw, 17px); box-shadow: 0 4px 12px #130309, inset 0 1px 0 #f4d58d7d; }
+.festival-dialog__close { right: 25px; top: 25px; background: #fff5df; color: #51071b; border: 2px solid #f4d58d; font-size: 28px; }
+@media (max-width: 700px) {
+  .festival-overlay { padding: 8px; }
+  .festival-dialog { display: flex; flex-direction: column; width: 100%; height: auto; max-height: calc(100dvh - 16px); overflow-y: auto; border-radius: 18px; }
+  .festival-dialog::after { inset: 9px; border-radius: 10px; }
+  .festival-dialog__art { position: relative; inset: auto; flex: 0 0 auto; width: 100%; aspect-ratio: 16 / 7; min-height: 0; background: url('/images/festival-scene.webp') center / 100% 100% no-repeat; }
+  .festival-dialog__content { flex: 0 0 auto; width: 100%; height: auto; padding: 6px 18px 23px; overflow: visible; background: linear-gradient(#310b19, #490c1d); }
+  .festival-dialog__brand { gap: 7px; margin-bottom: 5px; }
+  .festival-dialog__brand > img:first-child { width: 45px; height: 45px; }
+  .festival-dialog__brand strong { font-size: 14px; }
+  .festival-dialog__brand span { font-size: 7px; }
+  .festival-dialog__flag { width: 57px; height: 44px; }
+  .festival-dialog__phase { font-size: 10px; }
+  .festival-dialog h1 { margin: 8px 0 12px; font-size: clamp(31px, 8vw, 45px); }
+  .festival-dialog__tamil-heading { padding: 7px 10px; font-size: 15px; }
+  .festival-dialog__wish { font-size: 12px; line-height: 1.55; }
+  .festival-dialog__wish--english { font-size: 11px; }
+  .festival-dialog__continue { position: static; min-width: 0; width: 100%; margin-top: 4px; }
+  .festival-dialog__close { position: fixed; right: 17px; top: 17px; width: 40px; height: 40px; }
+}
+@media (max-width: 350px) {
+  .festival-dialog__content { padding-inline: 12px; }
+  .festival-dialog__brand > img:first-child { width: 39px; height: 39px; }
+  .festival-dialog__flag { width: 45px; height: 36px; }
+  .festival-dialog__brand strong { font-size: 12px; }
+  .festival-dialog h1 { font-size: 29px; }
+}

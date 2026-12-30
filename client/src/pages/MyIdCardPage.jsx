@@ -6,6 +6,7 @@ import MembershipIdCard, { downloadIdCard, downloadIdCardPng, printIdCard } from
 import { api } from '../api/client.js';
 import { memberIdDisplay } from '../api/memberId.js';
 import { inspectImage } from '../api/imageSuitability.js';
+import FestivalGreetingBanner from '../components/FestivalGreetingBanner.jsx';
 
 export default function MyIdCardPage() {
   const navigate = useNavigate();
@@ -101,6 +102,7 @@ export default function MyIdCardPage() {
   return (
     <AppShell>
       <section className="id-card-wrap">
+        <FestivalGreetingBanner location="member" />
         {documentStatus && (documentStatus.profilePhotoReviewStatus === 'Correction requested' || (documentStatus.hasLegacyAadhaarImage && documentStatus.aadhaarReviewStatus === 'Correction requested')) && <div className="notice error">
           <p>Document correction requested: {documentStatus.documentCorrectionRequest}</p>
           {documentStatus.profilePhotoReviewStatus === 'Correction requested' && <label>Replace passport photo<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => correctDocument('profile', event.target.files?.[0])} /></label>}

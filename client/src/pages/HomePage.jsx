@@ -3,6 +3,8 @@ import AppShell from '../components/AppShell.jsx';
 import MembershipStatistics from '../components/MembershipStatistics.jsx';
 import LeadershipSection from '../components/LeadershipSection.jsx';
 import { branding } from '../config/branding.js';
+import FestivalWelcomeModal from '../components/FestivalWelcomeModal.jsx';
+import FestivalGreetingBanner from '../components/FestivalGreetingBanner.jsx';
 
 function Mark({ type = 'spark' }) {
   const paths = { spark: 'M12 2v5m0 10v5M2 12h5m10 0h5M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3', card: 'M3 5h18v14H3zM7 9h3v4H7zm7 0h4m-4 4h4M7 16h11', district: 'M12 22s8-8 8-13a8 8 0 1 0-16 0c0 5 8 13 8 13zM9 9a3 3 0 1 0 6 0 3 3 0 0 0-6 0', shield: 'm12 2 9 4v6c0 5-9 10-9 10S3 17 3 12V6zM8 12l3 3 5-6' };
@@ -12,6 +14,8 @@ function Mark({ type = 'spark' }) {
 export default function HomePage() {
   return (
     <AppShell>
+      <FestivalWelcomeModal />
+      <FestivalGreetingBanner location="home" />
       <section className="sangam-hero" aria-labelledby="home-title">
         <div className="sangam-hero__copy">
           <p className="eyebrow"><span className="gold-rule" /> WELDING THOZHILALAR SANGAM</p>

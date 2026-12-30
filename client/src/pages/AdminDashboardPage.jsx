@@ -6,6 +6,7 @@ import { api } from '../api/client.js';
 import { memberIdDisplay } from '../api/memberId.js';
 import ProtectedImage from '../components/ProtectedImage.jsx';
 import { districtLabel } from '../api/districtLabel.js';
+import FestivalGreetingBanner from '../components/FestivalGreetingBanner.jsx';
 
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
@@ -238,6 +239,7 @@ export default function AdminDashboardPage() {
   return (
     <AppShell admin>
       <section className="admin-layout">
+        <FestivalGreetingBanner location="admin" />
         <div className="admin-heading dashboard-hero">
           <div>
             <p className="eyebrow">Admin Dashboard</p>
