@@ -83,16 +83,17 @@ public sealed class UsersController : ControllerBase
         if (await _userService.PhoneNumberExistsAsync(phone))
             return Conflict(new { code = "mobile_already_registered", message = MobileNumber.DuplicateMessage });
 
-        var validationError = await ValidateRegistrationAsync(request, requireWhatsApp: !assisted);
+        var district = string.IsNullOrWhiteSpace(request.District) ? null : await _districtService.GetByNameAsync(request.District.Trim());
+        var validationError = await ValidateRegistrationAsync(request, district, requireWhatsApp: !assisted);
         if (validationError is not null)
         {
             return BadRequest(new { message = validationError });
         }
 
         var requiresOtp = assisted ? method == "SMS OTP" : _registrationOtpEnabled;
-        if (requiresOtp && !_otpService.ConsumeVerificationToken(request.VerificationToken, request.PhoneNumber, registrationName: request.Name))
+        if (requiresOtp && !_otpService.IsVerificationTokenValid(request.VerificationToken, request.PhoneNumber, registrationName: request.Name))
         {
-            return BadRequest(new { message = "OTP verification is required before registration." });
+            return BadRequest(new { code = "otp_expired", message = "OTP verification expired. Request and verify a new code before submitting." });
         }
 
         string? profilePath = null;
@@ -100,6 +101,11 @@ public sealed class UsersController : ControllerBase
         try
         {
             profilePath = await _uploads.SaveAsync(request.ProfilePhoto!, "profile", HttpContext.RequestAborted);
+            if (requiresOtp && !_otpService.ConsumeVerificationToken(request.VerificationToken, request.PhoneNumber, registrationName: request.Name))
+            {
+                await TryDeleteAsync(profilePath);
+                return BadRequest(new { code = "otp_expired", message = "OTP verification expired. Request and verify a new code before submitting." });
+            }
 
         user = new UserRegistration
         {
@@ -125,7 +131,8 @@ public sealed class UsersController : ControllerBase
             RegistrationSource = assisted ? "Admin Assisted" : "Public",
             RegisteredByAdminId = adminId,
             MobileVerificationMethod = assisted ? method : requiresOtp ? "SMS OTP" : "Not verified",
-            MobileVerificationReason = assisted && method == "Admin offline" ? reason : string.Empty
+            MobileVerificationReason = assisted && method == "Admin offline" ? reason : string.Empty,
+            DistrictWhatsAppFollowUpRequired = !assisted && !DistrictService.HasUsableWhatsAppLink(district?.WhatsAppGroupLink)
         };
 
             await _userService.CreateAsync(user, assisted ? request.Posting?.Trim() : null);
@@ -413,13 +420,8 @@ public sealed class UsersController : ControllerBase
         return Ok(await _userService.GetUsersAsync(district));
     }
 
-    private async Task<string?> ValidateRegistrationAsync(RegisterUserRequest request, bool requireWhatsApp = true)
+    private async Task<string?> ValidateRegistrationAsync(RegisterUserRequest request, District? district, bool requireWhatsApp = true)
     {
-        if (requireWhatsApp && !request.HasJoinedWhatsAppGroup)
-        {
-            return "KINDLY JOIN WHATSAPP GROUP";
-        }
-
         if (!request.ConsentAccepted)
         {
             return "மேலே உள்ள சங்கத்தின் விதிமுறைகளைப் படித்து ஒப்புக்கொள்ளவும்.";
@@ -459,9 +461,21 @@ public sealed class UsersController : ControllerBase
             return "A valid date of birth is required.";
         }
 
-        if (await _districtService.GetByNameAsync(request.District.Trim()) is null)
+        if (district is null)
         {
             return "Selected district is invalid.";
+        }
+
+        if (requireWhatsApp)
+        {
+            if (DistrictService.HasUsableWhatsAppLink(district.WhatsAppGroupLink))
+            {
+                if (!request.HasJoinedWhatsAppGroup) return "Join your district WhatsApp group and confirm it before submitting.";
+            }
+            else if (!request.DistrictGroupFollowUpAcknowledged)
+            {
+                return "District group link is unavailable. Confirm office follow-up after review before submitting.";
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(request.AadhaarNumber) && !AadhaarNumberService.IsValid(request.AadhaarNumber.Trim()))

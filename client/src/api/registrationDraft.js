@@ -1,6 +1,6 @@
 const KEY = 'wtsRegistrationDraftV1';
 const LIFETIME = 3 * 60 * 1000;
-const FIELDS = ['dateOfBirth', 'bloodGroup', 'fatherName', 'permanentAddress', 'pincode', 'district', 'hasJoinedWhatsAppGroup', 'consentAccepted'];
+const FIELDS = ['dateOfBirth', 'bloodGroup', 'fatherName', 'permanentAddress', 'pincode', 'district', 'hasJoinedWhatsAppGroup', 'districtGroupFollowUpAcknowledged', 'consentAccepted'];
 
 export function saveRegistrationDraft(identity, form) {
   const fields = Object.fromEntries(FIELDS.map((key) => [key, form[key]]));

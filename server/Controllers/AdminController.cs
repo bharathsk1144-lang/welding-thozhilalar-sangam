@@ -153,6 +153,7 @@ public sealed class AdminController : ControllerBase
                 RegisteredByAdminId = user.RegisteredByAdminId,
                 MobileVerificationMethod = user.MobileVerificationMethod,
                 MobileVerificationReason = user.MobileVerificationReason,
+                DistrictWhatsAppFollowUpRequired = user.DistrictWhatsAppFollowUpRequired,
                 Gender = user.Gender, Occupation = user.Occupation }));
     }
 

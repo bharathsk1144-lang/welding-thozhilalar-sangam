@@ -86,6 +86,17 @@ public sealed class OtpService
         }
     }
 
+    public bool IsVerificationTokenValid(string? token, string phoneNumber, string purpose = Registration, string? registrationName = null)
+    {
+        if (string.IsNullOrEmpty(token) || !MobileNumber.TryNormalize(phoneNumber, out var phone)) return false;
+        lock (_gate)
+        {
+            return _cache.TryGetValue<VerifiedPhone>($"token:{token}", out var entry) && entry is not null &&
+                entry.Phone == phone && entry.Purpose == purpose && entry.ExpiresAt > _time.GetUtcNow() &&
+                (entry.Name is null || string.Equals(entry.Name, registrationName?.Trim(), StringComparison.Ordinal));
+        }
+    }
+
     private void Set<T>(string key, T value, TimeSpan lifetime) =>
         _cache.Set(key, value, new MemoryCacheEntryOptions { Size = 1, AbsoluteExpirationRelativeToNow = lifetime });
     private static byte[] Hash(string phone, string otp) => SHA256.HashData(Encoding.UTF8.GetBytes($"{phone}:{otp}"));

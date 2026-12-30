@@ -276,6 +276,7 @@ export default function UserDetailsPage() {
               </div>
               <Detail label="Verification Status" value={user.verificationStatus || 'Pending'} />
               <Detail label="Registration source" value={user.registrationSource || 'Public'} />
+              {user.districtWhatsAppFollowUpRequired && <Detail label="District WhatsApp group" value="Office follow-up required after review" />}
               {user.registrationSource === 'Admin Assisted' && <>
                 <Detail label="Registered by admin" value={user.registeredByAdminId} />
                 <Detail label="Mobile check method" value={user.mobileVerificationMethod} />

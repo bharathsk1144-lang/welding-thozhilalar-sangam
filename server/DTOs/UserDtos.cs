@@ -10,8 +10,8 @@ public sealed class RegisterUserRequest
     public string AssistedVerificationMethod { get; set; } = string.Empty;
     public string AssistedVerificationReason { get; set; } = string.Empty;
     public string? Posting { get; set; }
-    public string Gender { get; set; } = string.Empty;
-    public string Occupation { get; set; } = string.Empty;
+    public string? Gender { get; set; }
+    public string? Occupation { get; set; }
     public string Username { get; set; } = string.Empty;
     public string PhoneNumber { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
@@ -24,6 +24,7 @@ public sealed class RegisterUserRequest
     public string Pincode { get; set; } = string.Empty;
     public string District { get; set; } = string.Empty;
     public bool HasJoinedWhatsAppGroup { get; set; }
+    public bool DistrictGroupFollowUpAcknowledged { get; set; }
     public bool ConsentAccepted { get; set; }
     public string ConsentPolicyVersion { get; set; } = string.Empty;
     public string? AadhaarNumber { get; set; }
@@ -107,6 +108,7 @@ public sealed record UserDetailsDto(
     public string RegisteredByAdminId { get; set; } = string.Empty;
     public string MobileVerificationMethod { get; set; } = string.Empty;
     public string MobileVerificationReason { get; set; } = string.Empty;
+    public bool DistrictWhatsAppFollowUpRequired { get; set; }
     public string Gender { get; set; } = string.Empty;
     public string Occupation { get; set; } = string.Empty;
 }

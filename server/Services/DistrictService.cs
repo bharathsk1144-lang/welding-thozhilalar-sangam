@@ -6,6 +6,16 @@ namespace WeldingThozhilalarSangam.Api.Services;
 
 public sealed class DistrictService
 {
+    public static bool HasUsableWhatsAppLink(string? value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var url)) return false;
+        var path = url.AbsolutePath;
+        return url.Scheme == Uri.UriSchemeHttps && url.Host.Equals("chat.whatsapp.com", StringComparison.OrdinalIgnoreCase) &&
+            path.Length >= 9 && path[0] == '/' && path[1..].All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') &&
+            !path.StartsWith("/replace-with-", StringComparison.OrdinalIgnoreCase) &&
+            string.IsNullOrEmpty(url.Query) && string.IsNullOrEmpty(url.Fragment);
+    }
+
     private readonly MongoContext _context;
 
     public DistrictService(MongoContext context)

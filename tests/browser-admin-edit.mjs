@@ -87,12 +87,129 @@ try {
   await until(() => evaluate('document.querySelector(\'a[href="/admin/members/add"]\') !== null'), 'admin Add Member action');
   await command('Page.navigate', { url: `${origin}/admin/members/add` });
   await until(() => evaluate("document.querySelector('.admin-assisted-registration h1')?.textContent.includes('Admin Assisted Registration')"), 'assisted registration form');
+  await until(() => evaluate("document.querySelector('.admin-assisted-registration select[name=district] option[value=Coimbatore]') !== null"), 'assisted district options');
   assert.ok(await evaluate("['name','phoneNumber','dateOfBirth','district','permanentAddress','posting','profilePhoto','consentAccepted','assistedVerificationReason'].every(name => document.querySelector('.admin-assisted-registration [name=' + name + ']'))"));
   assert.ok(await evaluate("document.querySelector('.admin-assisted-registration [name=consentAccepted]').required && document.querySelector('.admin-assisted-registration [name=assistedVerificationReason]').required"));
   await command('Emulation.setDeviceMetricsOverride', { width: 375, height: 740, deviceScaleFactor: 1, mobile: true });
   assert.ok(await evaluate("document.querySelector('.admin-assisted-registration').getBoundingClientRect().right <= innerWidth + 1"));
   await command('Emulation.clearDeviceMetricsOverride');
   console.log('PASS admin Add Member form, consent, offline verification and mobile layout');
+  await evaluate(`(() => {
+    const form = document.querySelector('.admin-assisted-registration form');
+    const values = { name: 'Browser Assisted Synthetic Member', phoneNumber: '9876543299', password: 'Synthetic@2027',
+      confirmPassword: 'Synthetic@2027', dateOfBirth: '01-01-1990', fatherName: 'Synthetic Father',
+      permanentAddress: 'Synthetic test house, Coimbatore 641001', pincode: '641001',
+      assistedVerificationReason: 'Member confirmed the mobile number in person.' };
+    for (const [name, value] of Object.entries(values)) {
+      const field = form.elements.namedItem(name);
+      const prototype = field.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(prototype, 'value').set.call(field, value);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    for (const [name, value] of Object.entries({ bloodGroup: 'O+', district: 'Coimbatore' })) {
+      const field = form.elements.namedItem(name); field.value = value; field.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    form.elements.namedItem('consentAccepted').click();
+  })()`);
+  assert.ok(await evaluate("document.querySelector('.admin-assisted-registration [name=district]').value === 'Coimbatore'"), 'assisted district selected');
+  await evaluate(`(() => {
+    const originalFetch = window.fetch;
+    window.__assistedResponses = [];
+    window.fetch = async (...args) => {
+      const response = await originalFetch(...args);
+      if (String(args[0]).includes('/admin-assisted-register'))
+        window.__assistedResponses.push({ status: response.status, body: await response.clone().text() });
+      return response;
+    };
+  })()`);
+  const documentNode = (await command('DOM.getDocument')).root.nodeId;
+  const photoNode = (await command('DOM.querySelector', { nodeId: documentNode, selector: '.admin-assisted-registration input[name=profilePhoto]' })).nodeId;
+  await command('DOM.setFileInputFiles', { nodeId: photoNode, files: [path.join(fixture.root, 'tests', 'fixtures', 'synthetic-passport.png')] });
+  await until(() => evaluate("document.querySelector('.admin-assisted-registration .upload-preview')?.complete || document.querySelector('.admin-assisted-registration .notice.error') !== null"), 'admin selected photo checked');
+  assert.equal(await evaluate("document.querySelector('.admin-assisted-registration .notice.error')?.textContent || null"), null, 'synthetic passport accepted by local inspection');
+  assert.equal(await evaluate("document.querySelector('.admin-assisted-registration form button.primary').disabled"), false, 'submit enabled with consent');
+  await evaluate("document.querySelector('.admin-assisted-registration form').requestSubmit()");
+  await until(() => evaluate("document.querySelector('.admin-assisted-registration .done-card a[href^=\"/admin/users/\"]') !== null || document.querySelector('.admin-assisted-registration .notice.error') !== null"), 'admin assisted submit result');
+  if (await evaluate("document.querySelector('.admin-assisted-registration .notice.error')?.textContent.includes('Too many attempts')")) {
+    assert.ok(await evaluate("!document.querySelector('.admin-assisted-registration form button.primary').disabled && document.querySelector('.admin-assisted-registration [name=phoneNumber]').value === '9876543299'"),
+      'rate-limited assisted form preserves member details and restores Submit');
+    await delay(61000);
+    await evaluate("document.querySelector('.admin-assisted-registration form').requestSubmit()");
+    await until(() => evaluate("document.querySelector('.admin-assisted-registration .notice.error') === null"), 'assisted retry begins');
+    await until(() => evaluate("document.querySelector('.admin-assisted-registration .done-card a[href^=\"/admin/users/\"]') !== null || document.querySelector('.admin-assisted-registration .notice.error') !== null"), 'assisted retry after rate-limit window');
+  }
+  assert.equal(await evaluate("document.querySelector('.admin-assisted-registration .notice.error')?.textContent || null"), null,
+    `admin assisted submit succeeds: ${JSON.stringify(await evaluate('window.__assistedResponses'))}`);
+  const createdLink = await evaluate("document.querySelector('.admin-assisted-registration .done-card a[href^=\"/admin/users/\"]')?.getAttribute('href')");
+  await command('Page.navigate', { url: `${origin}${createdLink}` });
+  await until(() => evaluate("[...document.querySelectorAll('.detail-actions button')].some(button => button.textContent.trim() === 'Approve member')"), 'created member approval action');
+  await evaluate("[...document.querySelectorAll('.detail-actions button')].find(button => button.textContent.trim() === 'Approve member').click()");
+  await until(() => evaluate("document.querySelector('.admin-id-preview .pass-verified-badge') !== null"), 'approved member verified card');
+  await evaluate("[...document.querySelectorAll('.detail-actions button')].find(button => button.textContent.trim() === 'Download ID Card').click()");
+  await until(async () => (await readdir(output)).some((name) => /^WTS-IDCARD-.*\.pdf$/.test(name)), 'approved member PDF download');
+  console.log('PASS browser UI: assisted registration submit, admin approval, Member ID card PDF download');
+  await command('Page.navigate', { url: `${origin}/register` });
+  await until(() => evaluate("document.querySelector('.form-panel input[autocomplete=name]') !== null"), 'public identity form');
+  await evaluate(`(() => {
+    const inputs = document.querySelectorAll('.form-panel form input');
+    for (const [field, value] of [[inputs[0], 'Browser Public Synthetic Member'], [inputs[1], '9876543297']]) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, value);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    document.querySelector('.form-panel form').requestSubmit();
+  })()`);
+  await until(() => evaluate("document.querySelector('input[autocomplete=one-time-code]') !== null"), 'public SMS OTP form');
+  const publicOtp = await until(async () => {
+    const response = await fetch(`${fixture.apiUrl}/__test-capture/9876543297`, { headers: { 'X-Test-Capture': fixture.captureKey } });
+    if (!response.ok) return null;
+    const code = await response.text();
+    return /^\d{6}$/.test(code) ? code : null;
+  }, 'synthetic public OTP capture');
+  await evaluate(`(() => {
+    const field = document.querySelector('input[autocomplete=one-time-code]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, ${JSON.stringify(publicOtp)});
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.closest('form').requestSubmit();
+  })()`);
+  await until(() => evaluate("document.querySelector('.registration-form [name=district]') !== null"), 'verified public details form');
+  await evaluate(`(() => {
+    const form = document.querySelector('.registration-form');
+    const values = { password: 'Synthetic@2027', confirmPassword: 'Synthetic@2027', dateOfBirth: '01-01-1990',
+      fatherName: 'Synthetic Father', permanentAddress: 'Synthetic public test house, Coimbatore 641001', pincode: '641001' };
+    for (const [name, value] of Object.entries(values)) {
+      const field = form.elements.namedItem(name);
+      const prototype = field.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(prototype, 'value').set.call(field, value);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    for (const [name, value] of Object.entries({ bloodGroup: 'O+', district: 'Coimbatore' })) {
+      const field = form.elements.namedItem(name); field.value = value; field.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+  })()`);
+  assert.ok(await evaluate("document.querySelector('[name=districtGroupFollowUpAcknowledged]')?.required && !document.querySelector('[name=hasJoinedWhatsAppGroup]')"),
+    'placeholder district link presents office follow-up instead of false joined claim');
+  await evaluate("document.querySelector('.registration-form').requestSubmit()");
+  await until(() => evaluate("document.querySelector('.registration-field-error')?.textContent.toLowerCase().includes('check')"), 'public required field feedback');
+  assert.equal(await evaluate("document.querySelector('.registration-form button.primary').disabled"), false, 'submit remains usable after validation error');
+  await evaluate("document.querySelector('[name=districtGroupFollowUpAcknowledged]').click(); document.querySelector('[name=consentAccepted]').click()");
+  const publicDoc = (await command('DOM.getDocument')).root.nodeId;
+  const publicPhoto = (await command('DOM.querySelector', { nodeId: publicDoc, selector: '.registration-form input[name=profilePhoto]' })).nodeId;
+  await command('DOM.setFileInputFiles', { nodeId: publicPhoto, files: [path.join(fixture.root, 'tests', 'fixtures', 'synthetic-passport.png')] });
+  await until(() => evaluate("document.querySelector('.registration-form .upload-preview')?.complete || document.querySelector('.form-panel .notice.error') !== null"), 'public photo checked');
+  assert.equal(await evaluate("document.querySelector('.form-panel .notice.error')?.textContent || null"), null, 'public synthetic photo accepted');
+  await evaluate("document.querySelector('.registration-form').requestSubmit()");
+  await until(() => evaluate("document.querySelector('.form-panel .done-card') !== null || document.querySelector('.form-panel .notice.error') !== null"), 'public submit result');
+  assert.equal(await evaluate("document.querySelector('.form-panel .notice.error')?.textContent || null"), null, 'public submission succeeds');
+  const publicId = await evaluate("JSON.parse(localStorage.getItem('wtsUser')).userId");
+  await command('Page.navigate', { url: `${origin}/admin/users/${publicId}` });
+  await until(() => evaluate("document.querySelector('.details-panel')?.textContent.includes('Browser Public Synthetic Member')"), 'public member admin review');
+  assert.ok(await evaluate("document.querySelector('.details-panel')?.textContent.includes('Office follow-up required after review')"));
+  await evaluate("[...document.querySelectorAll('.detail-actions button')].find(button => button.textContent.trim() === 'Approve member').click()");
+  await until(() => evaluate("document.querySelector('.admin-id-preview .pass-verified-badge') !== null"), 'public member approval and card');
+  const previousFiles = new Set(await readdir(output));
+  await evaluate("[...document.querySelectorAll('.detail-actions button')].find(button => button.textContent.trim() === 'Download ID Card').click()");
+  await until(async () => (await readdir(output)).some((name) => name.endsWith('.pdf') && !previousFiles.has(name)), 'public approved PDF download');
+  console.log('PASS browser UI: OTP public registration with missing group link, office follow-up, admin approval, ID card PDF');
   await command('Page.navigate', { url: `${origin}/admin/dashboard` });
   const pendingRow = (id) => `#pending-approvals [data-member-record-id="${id}"]`;
   await until(() => evaluate(`document.querySelector(${JSON.stringify(pendingRow(fixture.pendingId))}) !== null`), 'pending registration notification');

@@ -147,10 +147,13 @@ try
     var otpService = new OtpService(captured, NullLogger<OtpService>.Instance, clock);
     await otpService.SendOtpAsync("9876543213", true);
     var proof = otpService.VerifyOtp("+919876543213", captured.Code("9876543213"))!;
+    Check(otpService.IsVerificationTokenValid(proof, "9876543213") &&
+        otpService.IsVerificationTokenValid(proof, "9876543213"), "registration proof preflight does not consume OTP before upload");
     Check(proof != null && !otpService.ConsumeVerificationToken(proof, "9876543214") &&
         !otpService.ConsumeVerificationToken(proof, "9876543213", OtpService.PasswordReset), "OTP proof binds phone and purpose");
     var consumed = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Task.Run(() => otpService.ConsumeVerificationToken(proof!, "9876543213"))));
     Check(consumed.Count(x => x) == 1, "OTP proof consumption is atomic");
+    Check(!otpService.IsVerificationTokenValid(proof, "9876543213"), "consumed registration proof cannot be reused");
     await otpService.SendOtpAsync("9876543214", true);
     var expires = otpService.VerifyOtp("9876543214", captured.Code("9876543214"))!;
     clock.Advance(TimeSpan.FromMinutes(6));
@@ -290,13 +293,14 @@ try
     }
     async Task<JsonObject> Post(string route, object body, HttpStatusCode expected, string name) =>
         await Json(await http.PostAsJsonAsync(route, body), expected, name);
-    MultipartFormDataContent Registration(string phone, string token = "", string name = "New member", string password = "NewMember@123", bool consent = true, string? aadhaarNumber = "234567890124")
+    MultipartFormDataContent Registration(string phone, string token = "", string name = "New member", string password = "NewMember@123", bool consent = true, string? aadhaarNumber = "234567890124", bool joinedGroup = true, bool officeFollowUp = true, string district = "Chennai")
     {
         var form = new MultipartFormDataContent();
         foreach (var field in new Dictionary<string, string> { ["phoneNumber"] = phone, ["verificationToken"] = token,
             ["name"] = name, ["password"] = password, ["dateOfBirth"] = "1990-01-01",
             ["bloodGroup"] = "O+", ["fatherName"] = "Test father", ["permanentAddress"] = "Isolated test address",
-            ["pincode"] = "600001", ["district"] = "Chennai", ["hasJoinedWhatsAppGroup"] = "true", ["consentAccepted"] = consent ? "true" : "false" })
+            ["pincode"] = "600001", ["district"] = district, ["hasJoinedWhatsAppGroup"] = joinedGroup ? "true" : "false",
+            ["districtGroupFollowUpAcknowledged"] = officeFollowUp ? "true" : "false", ["consentAccepted"] = consent ? "true" : "false" })
             form.Add(new StringContent(field.Value), field.Key);
         if (aadhaarNumber is not null) form.Add(new StringContent(aadhaarNumber), "aadhaarNumber");
         foreach (var field in new[] { "profilePhoto" })
@@ -333,9 +337,14 @@ try
     await Post("/api/auth/send-otp", new { name = "New member", phoneNumber = "+919876543230" }, HttpStatusCode.OK, "new phone OTP with name");
     var verified = await Post("/api/auth/verify-otp", new { phoneNumber = "919876543230", otp = captured.Code("9876543230") }, HttpStatusCode.OK, "verify canonical OTP");
     var token = verified["verificationToken"]!.GetValue<string>();
+    Check(!DistrictService.HasUsableWhatsAppLink("https://chat.whatsapp.com/replace-with-chennai") &&
+        DistrictService.HasUsableWhatsAppLink("https://chat.whatsapp.com/synthetic-staging-test-only") &&
+        !DistrictService.HasUsableWhatsAppLink("http://chat.whatsapp.com/synthetic-staging-test-only"),
+        "district group link validation rejects placeholders and insecure links");
     Check((await statisticsService.GetAsync(default)) == beforeRegistrationStatistics, "OTP-only pending registration does not increase public count");
     await Json(await http.PostAsync("/api/users/register", Registration("9876543230", token, "Tampered name")), HttpStatusCode.BadRequest, "name-bound OTP rejects tampering before saving files");
-    var registered = await Json(await http.PostAsync("/api/users/register", Registration("9876543230", token)), HttpStatusCode.OK, "TC01: new registration");
+    var registered = await Json(await http.PostAsync("/api/users/register", Registration("9876543230", token, joinedGroup: false, officeFollowUp: true)),
+        HttpStatusCode.OK, "TC01: new registration with missing-link follow-up");
     Check(registered["mobileVerified"]!.GetValue<bool>(), "OTP registration reports a verified mobile");
     Check(!registered.ContainsKey("memberId") && !registered.ContainsKey("displayMemberId") &&
         !registered.ContainsKey("idCardUrl") && registered["approvalStatus"]!.GetValue<string>() == "Pending",
@@ -357,6 +366,8 @@ try
         aadhaarProtector.Mask(newAccount.AadhaarNumberCiphertext) == "•••• •••• 0124",
         "new member stores only encrypted Aadhaar number and displays only its last four digits");
     Check(newAccount.MobileVerified == true, "OTP registration stores verified mobile ownership");
+    Check(newAccount.DistrictWhatsAppFollowUpRequired && newAccount.RegistrationSource == "Public",
+        "missing-link registration records office follow-up without claiming group membership");
     Check(System.Text.RegularExpressions.Regex.IsMatch(newAccount.MemberId, @"^WTS-CHN-[0-9]{4,}$") && newAccount.IdSchemeVersion == 2,
         "new registration stores a district-scoped, immutable server ID");
     Check(newAccount.ConsentAcceptedAt.HasValue && newAccount.ConsentPolicyVersion == "2026-11-13" && !newAccount.ApprovedAt.HasValue,
@@ -814,6 +825,10 @@ try
         var options = await Json(await disabledHttp.GetAsync("/api/auth/registration-options"), HttpStatusCode.OK,
             "disabled registration options");
         Check(options["otpEnabled"]!.GetValue<bool>() == false, "backend publishes disabled registration OTP mode");
+        await Json(await disabledHttp.PostAsync("/api/users/register", Registration("9876543297", joinedGroup: false, officeFollowUp: false, district: "Coimbatore")),
+            HttpStatusCode.BadRequest, "missing district group link requires explicit office follow-up acknowledgement");
+        await Json(await disabledHttp.PostAsync("/api/users/register", Registration("9876543297", joinedGroup: false, officeFollowUp: true)),
+            HttpStatusCode.BadRequest, "configured district link still requires joined-group acknowledgement");
         await Json(await disabledHttp.PostAsJsonAsync("/api/auth/send-otp", new { phoneNumber = "9876543270" }),
             HttpStatusCode.Conflict, "disabled registration cannot send OTP");
         await Json(await disabledHttp.PostAsJsonAsync("/api/otp/verify", new { phoneNumber = "9876543270", otp = "123456" }),
@@ -956,7 +971,7 @@ try
         });
         var fixturePath = Path.Combine(runRoot, "admin-edit-browser-fixture.json");
         await File.WriteAllTextAsync(fixturePath, System.Text.Json.JsonSerializer.Serialize(new {
-            root, runRoot, apiUrl = http.BaseAddress!.ToString().TrimEnd('/'),
+            root, runRoot, captureKey, apiUrl = http.BaseAddress!.ToString().TrimEnd('/'),
             adminToken, memberToken, userId = newId, otherId = legacy.Id, pendingId = browserPending.Id,
             rejectedId = browserRejected.Id, correctionId = browserCorrection.Id,
             photoPath = uploadSnapshots.Keys.Last()

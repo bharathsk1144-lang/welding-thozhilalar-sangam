@@ -12,6 +12,7 @@ import { inspectImage } from '../api/imageSuitability.js';
 import PhotoCropper from '../components/PhotoCropper.jsx';
 import { validAadhaarNumber, AADHAAR_HINT } from '../api/aadhaarNumber.js';
 import { districtLabel } from '../api/districtLabel.js';
+import { hasUsableDistrictWhatsAppLink } from '../api/districtWhatsApp.js';
 
 function inspectWithDeadline(file) {
   let timer;
@@ -32,6 +33,7 @@ const emptyForm = {
   aadhaarNumber: '',
   profilePhoto: null,
   hasJoinedWhatsAppGroup: false,
+  districtGroupFollowUpAcknowledged: false,
   consentAccepted: false
 };
 
@@ -69,6 +71,29 @@ export default function RegistrationPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [duplicateMobile, setDuplicateMobile] = useState(false);
+  const formRef = useRef(null);
+  const invalidBusy = useRef(false);
+  const [fieldError, setFieldError] = useState(null);
+
+  function showIssue(field, message) {
+    setError(message);
+    setFieldError({ field, message });
+    requestAnimationFrame(() => {
+      const target = formRef.current?.elements?.namedItem(field);
+      target?.focus?.();
+      target?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    });
+  }
+
+  function handleInvalid(event) {
+    if (invalidBusy.current) return;
+    invalidBusy.current = true;
+    queueMicrotask(() => { invalidBusy.current = false; });
+    const field = event.target.name;
+    if (field && !fieldError) showIssue(field, `Please check ${field} / ${field === 'consentAccepted' ? 'ஒப்புதல் தேவை' : 'இந்த விவரத்தை சரிபார்க்கவும்'}.`);
+  }
+  const fieldIssue = (field) => fieldError?.field === field
+    ? <small className="registration-field-error" role="alert">{fieldError.message}</small> : null;
 
   useEffect(() => {
     api.getDistricts().then(setDistricts).catch((err) => setError(err.message));
@@ -94,6 +119,7 @@ export default function RegistrationPage() {
     () => districts.find((district) => district.name === form.district),
     [districts, form.district]
   );
+  const whatsAppLinkReady = hasUsableDistrictWhatsAppLink(selectedDistrict?.whatsAppGroupLink);
 
   async function handleSendOtp(event) {
     event.preventDefault();
@@ -169,11 +195,13 @@ export default function RegistrationPage() {
   function updateForm(event) {
     draftCancelled.current = false;
     const { name, value, type, checked, files } = event.target;
+    if (fieldError?.field === name) setFieldError(null);
     if (type === 'file') { chooseImage(name, files[0]); return; }
     if (name === 'aadhaarNumber' && !/^[0-9]{0,12}$/.test(value)) { setError(AADHAAR_HINT); return; }
     setForm((current) => ({
       ...current,
-      [name]: type === 'checkbox' ? checked : type === 'file' ? files[0] : name === 'dateOfBirth' ? formatDobInput(value) : value
+      [name]: type === 'checkbox' ? checked : type === 'file' ? files[0] : name === 'dateOfBirth' ? formatDobInput(value) : value,
+      ...(name === 'district' ? { hasJoinedWhatsAppGroup: false, districtGroupFollowUpAcknowledged: false } : {})
     }));
   }
 
@@ -213,38 +241,42 @@ export default function RegistrationPage() {
     setMessage('');
 
     if (registrationOtpRequired && !verificationToken) {
-      setError('Please start again and verify OTP before submitting registration.');
+      showIssue('verificationToken', 'OTP verification has expired. Start again and verify your mobile number / ஒருமுறை கடவுச்சொல்லை மீண்டும் சரிபார்க்கவும்.');
       setStep('identity');
       return;
     }
 
     if (identity.password.length < 8) {
-      setError('Password must be at least 8 characters.');
+      showIssue('password', 'Password must be at least 8 characters / கடவுச்சொல் குறைந்தது 8 எழுத்துகள் இருக்க வேண்டும்.');
       return;
     }
 
     if (identity.password !== identity.confirmPassword) {
-      setError('Confirm password must match password.');
+      showIssue('confirmPassword', 'Confirm password must match / உறுதிப்படுத்தும் கடவுச்சொல் பொருந்த வேண்டும்.');
       return;
     }
 
     const isoDob = dobToIso(form.dateOfBirth);
-    if (!isoDob) { setError('Enter a valid past date in DD-MM-YYYY / சரியான பிறந்த தேதியை உள்ளிடவும்.'); return; }
+    if (!isoDob) { showIssue('dateOfBirth', 'Enter a valid past date in DD-MM-YYYY / சரியான பிறந்த தேதியை உள்ளிடவும்.'); return; }
 
-    if (!form.hasJoinedWhatsAppGroup) {
-      setError('Kindly join the WhatsApp group before submitting.');
+    if (whatsAppLinkReady && !form.hasJoinedWhatsAppGroup) {
+      showIssue('hasJoinedWhatsAppGroup', 'Join your district WhatsApp group and confirm it here / மாவட்ட WhatsApp குழுவில் சேர்ந்து உறுதிப்படுத்தவும்.');
+      return;
+    }
+    if (!whatsAppLinkReady && !form.districtGroupFollowUpAcknowledged) {
+      showIssue('districtGroupFollowUpAcknowledged', 'The district group link is unavailable. Confirm that the Sangam office may follow up after review / மாவட்டக் குழு இணைப்பு கிடைக்கவில்லை. பரிசீலனைக்குப் பிறகு சங்க அலுவலகம் தொடர்புகொள்வதை உறுதிப்படுத்தவும்.');
       return;
     }
 
     if (!form.consentAccepted) {
-      setError('மேலே உள்ள சங்கத்தின் விதிமுறைகளைப் படித்து ஒப்புக்கொள்ளவும்.');
+      showIssue('consentAccepted', 'Accept the association rules / சங்கத்தின் விதிமுறைகளைப் படித்து ஒப்புக்கொள்ளவும்.');
       return;
     }
 
-    if (form.aadhaarNumber.trim() && !validAadhaarNumber(form.aadhaarNumber.trim())) { setError(AADHAAR_HINT); return; }
+    if (form.aadhaarNumber.trim() && !validAadhaarNumber(form.aadhaarNumber.trim())) { showIssue('aadhaarNumber', AADHAAR_HINT); return; }
     const profileError = validateFile(form.profilePhoto, 3, 'Passport Size Photo');
     if (profileError) {
-      setError(profileError);
+      showIssue('profilePhoto', `${profileError} / சரியான புகைப்படத்தைத் தேர்ந்தெடுக்கவும்.`);
       return;
     }
     submitting.current = true;
@@ -253,7 +285,7 @@ export default function RegistrationPage() {
       let imageResult;
       try { imageResult = await inspectWithDeadline(form.profilePhoto); }
       catch { imageResult = { error: 'This image could not be checked. Choose another image.' }; }
-      if (imageResult.error) { setError(imageResult.error); return; }
+      if (imageResult.error) { showIssue('profilePhoto', `${imageResult.error} / வேறு புகைப்படத்தைத் தேர்ந்தெடுக்கவும்.`); return; }
 
       const formData = new FormData();
       if (registrationOtpRequired) formData.append('verificationToken', verificationToken);
@@ -278,7 +310,11 @@ export default function RegistrationPage() {
       }
       setStep('success');
     } catch (err) {
-      setError(err.message);
+      if (err.field) showIssue(err.field, err.message);
+      else setError(err.message);
+      if (err.code === 'otp_expired') {
+        setVerificationToken(''); setOtp(''); setStep('otp');
+      }
       if (err.code === 'mobile_already_registered') {
         setDuplicateMobile(true);
         setVerificationToken('');
@@ -389,6 +425,7 @@ export default function RegistrationPage() {
                 </label>
               </div>
               <button disabled={loading} className="primary">{loading ? 'Verifying...' : 'Verify OTP'}</button>
+              <button type="button" className="secondary" disabled={loading} onClick={() => handleSendOtp({ preventDefault() {} })}>Resend OTP / மீண்டும் அனுப்பவும்</button>
             </form>
           )}
 
@@ -400,7 +437,7 @@ export default function RegistrationPage() {
             }}>Change name or mobile · Start again</button>
           )}
           {step === 'form' && (
-            <form onSubmit={handleSubmit} className="registration-form">
+            <form ref={formRef} onSubmit={handleSubmit} onInvalid={handleInvalid} className="registration-form">
               <div className="form-heading">
                 <p className="eyebrow">Step 2 · Membership details</p>
                 <h1>Complete your details</h1>
@@ -415,25 +452,27 @@ export default function RegistrationPage() {
                   <span>Password</span>
                   <input
                     required
-                    type="password" autoComplete="new-password"
+                    name="password" type="password" autoComplete="new-password"
                     value={identity.password}
-                    onChange={(event) => setIdentity({ ...identity, password: event.target.value })}
+                    onChange={(event) => { setFieldError(null); setIdentity({ ...identity, password: event.target.value }); }}
                     placeholder="Minimum 8 characters"
                     minLength={8}
                     title="Password must be at least 8 characters"
                   />
+                  {fieldIssue('password')}
                 </label>
                 <label>
                   <span>Confirm Password</span>
                   <input
                     required
-                    type="password" autoComplete="new-password"
+                    name="confirmPassword" type="password" autoComplete="new-password"
                     value={identity.confirmPassword}
-                    onChange={(event) => setIdentity({ ...identity, confirmPassword: event.target.value })}
+                    onChange={(event) => { setFieldError(null); setIdentity({ ...identity, confirmPassword: event.target.value }); }}
                     placeholder="Re-enter password"
                     minLength={8}
                     title="Confirm password must match"
                   />
+                  {fieldIssue('confirmPassword')}
                 </label>
                 </div>
               </div>
@@ -453,6 +492,7 @@ export default function RegistrationPage() {
                   <label>
                     <span>Date of Birth / பிறந்த தேதி</span>
                     <input required inputMode="numeric" autoComplete="bday" name="dateOfBirth" value={form.dateOfBirth} onChange={updateForm} placeholder="DD-MM-YYYY" maxLength={10} pattern="[0-9]{2}-[0-9]{2}-[0-9]{4}" />
+                    {fieldIssue('dateOfBirth')}
                     <small>DD-MM-YYYY · நாள்-மாதம்-ஆண்டு. Type the date or use the picker.</small>
                     <input ref={dobPicker} type="date" aria-label="Choose date of birth" value={dobToIso(form.dateOfBirth) || ''} max={new Date().toISOString().slice(0, 10)} onChange={(event) => setForm((current) => ({ ...current, dateOfBirth: isoToDob(event.target.value) }))} />
                   </label>
@@ -464,10 +504,12 @@ export default function RegistrationPage() {
                         <option key={group} value={group}>{group}</option>
                       ))}
                     </select>
+                    {fieldIssue('bloodGroup')}
                   </label>
                   <label>
                     <span>Father Name / தந்தை பெயர்</span>
                     <input required name="fatherName" value={form.fatherName} onChange={updateForm} placeholder="Father name" />
+                    {fieldIssue('fatherName')}
                   </label>
                 </div>
               </div>
@@ -484,6 +526,7 @@ export default function RegistrationPage() {
                       onChange={updateForm}
                       placeholder="வீட்டு எண், தெரு, ஊர் / Door number, street, village or town"
                     />
+                    {fieldIssue('permanentAddress')}
                     <small>முழு வீட்டு முகவரியை எழுதவும். கீழே உள்ள தனி புலத்தில் 6 இலக்க அஞ்சல் குறியீட்டை உள்ளிடவும். / Enter your full residential address and its 6-digit pincode in the separate field below.</small>
                   </label>
                   <label>
@@ -499,6 +542,7 @@ export default function RegistrationPage() {
                       title="Enter a valid 6 digit pincode"
                       placeholder="6 digit pincode"
                     />
+                    {fieldIssue('pincode')}
                   </label>
                   <label>
                     <span>District / மாவட்டம்</span>
@@ -510,6 +554,7 @@ export default function RegistrationPage() {
                         </option>
                       ))}
                     </select>
+                    {fieldIssue('district')}
                   </label>
                 </div>
               </div>
@@ -518,20 +563,25 @@ export default function RegistrationPage() {
                 <div className="whatsapp-box">
                   <div>
                     <span>District WhatsApp Group / மாவட்ட WhatsApp குழு</span>
-                    <small>Join your district group before submitting the registration.</small>
+                    <small>{whatsAppLinkReady ? 'Join your district group before submitting the registration.' : 'The Sangam office will provide district group access after your application is reviewed / விண்ணப்பம் பரிசீலிக்கப்பட்ட பிறகு சங்க அலுவலகம் குழு இணைப்பை வழங்கும்.'}</small>
                   </div>
-                  <a href={selectedDistrict.whatsAppGroupLink} target="_blank" rel="noreferrer">
-                    Join {districtLabel(selectedDistrict.name)} group
-                  </a>
-                  <label className="check-row">
+                  {whatsAppLinkReady ? <a href={selectedDistrict.whatsAppGroupLink} target="_blank" rel="noreferrer">Join {districtLabel(selectedDistrict.name)} group</a>
+                    : <small role="status">District group link unavailable. Your registration can continue with office follow-up / மாவட்டக் குழு இணைப்பு கிடைக்கவில்லை. அலுவலகத் தொடர்புடன் பதிவைத் தொடரலாம்.</small>}
+                  {whatsAppLinkReady ? <label className="check-row">
                     <input
+                      required
                       type="checkbox"
                       name="hasJoinedWhatsAppGroup"
                       checked={form.hasJoinedWhatsAppGroup}
                       onChange={updateForm}
                     />
                     <span>I have joined the WhatsApp group / நான் WhatsApp குழுவில் சேர்ந்துவிட்டேன்</span>
-                  </label>
+                  </label> : <label className="check-row">
+                    <input required type="checkbox" name="districtGroupFollowUpAcknowledged" checked={form.districtGroupFollowUpAcknowledged} onChange={updateForm} />
+                    <span>I understand the Sangam office will provide district group access after review / பரிசீலனைக்குப் பிறகு சங்க அலுவலகம் மாவட்டக் குழு இணைப்பை வழங்கும் என்பதை அறிந்தேன்</span>
+                  </label>}
+                  {fieldIssue('hasJoinedWhatsAppGroup')}
+                  {fieldIssue('districtGroupFollowUpAcknowledged')}
                 </div>
               )}
 
@@ -542,11 +592,13 @@ export default function RegistrationPage() {
                     <span>ஆதார் எண் / Aadhaar Number (Optional)</span>
                     <input type="text" name="aadhaarNumber" inputMode="numeric" autoComplete="off" pattern="[2-9][0-9]{11}" maxLength={12} value={form.aadhaarNumber} onChange={updateForm} aria-describedby="aadhaar-number-hint" />
                     <small id="aadhaar-number-hint">{AADHAAR_HINT}</small>
+                    {fieldIssue('aadhaarNumber')}
                   </label>
                   <label>
                     <span>Passport Size Photo / பாஸ்போர்ட் அளவு படம்</span>
                     <strong className="upload-warning">PLEASE UPLOAD ONLY PASSPORT SIZE PHOTO WITH A CLEAR BACKGROUND.</strong>
                     <input ref={passportInput} required={!form.profilePhoto} type="file" name="profilePhoto" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onChange={updateForm} />
+                    {fieldIssue('profilePhoto')}
                     {imagePreviews.profilePhoto && <img className="upload-preview" src={imagePreviews.profilePhoto} alt="Selected passport preview" />}
                     {imageWarnings.profilePhoto && <small role="status">{imageWarnings.profilePhoto}</small>}
                     <button type="button" className="secondary" onClick={() => passportInput.current?.click()}>Choose Another Photo</button>
@@ -571,19 +623,11 @@ export default function RegistrationPage() {
                     நான் வழங்கிய தகவல்கள் அனைத்தும் உண்மையானவை என்பதை உறுதிப்படுத்துகிறேன். சங்கத்தின் விதிமுறைகள் மற்றும் நிபந்தனைகளைப் படித்து ஏற்றுக்கொள்கிறேன்.
                   </span>
                 </label>
+                {fieldIssue('consentAccepted')}
               </div>
 
-              <div
-                className="submit-guard"
-                onClick={() => {
-                  if (!form.hasJoinedWhatsAppGroup) {
-                    setError('Kindly join the WhatsApp group before submitting.');
-                  } else if (!form.consentAccepted) {
-                    setError('மேலே உள்ள சங்கத்தின் விதிமுறைகளைப் படித்து ஒப்புக்கொள்ளவும்.');
-                  }
-                }}
-              >
-                <button disabled={loading || !form.hasJoinedWhatsAppGroup || !form.consentAccepted} className="primary">
+              <div className="submit-guard">
+                <button disabled={loading} className="primary" aria-busy={loading}>
                   {loading ? 'Submitting...' : 'Submit Registration'}
                 </button>
               </div>

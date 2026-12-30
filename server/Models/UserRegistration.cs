@@ -60,6 +60,7 @@ public sealed class UserRegistration
     public string RegisteredByAdminId { get; set; } = string.Empty;
     public string MobileVerificationMethod { get; set; } = string.Empty;
     public string MobileVerificationReason { get; set; } = string.Empty;
+    public bool DistrictWhatsAppFollowUpRequired { get; set; }
     public List<MemberEditAudit> EditHistory { get; set; } = [];
 }
 

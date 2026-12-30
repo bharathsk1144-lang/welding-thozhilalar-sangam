@@ -58,7 +58,7 @@ async function request(path, options = {}) {
   const assistedRegistration = path === '/users/admin-assisted-register';
   const registration = path === '/users/register' || assistedRegistration;
   const controller = registration ? new AbortController() : null;
-  const timer = controller ? setTimeout(() => controller.abort(), 45000) : null;
+  const timer = controller ? setTimeout(() => controller.abort(), 90000) : null;
 
   try {
     response = await fetch(url, {
@@ -76,8 +76,8 @@ async function request(path, options = {}) {
     if (registration) {
       console.warn('Registration transport failed', { reason: controller.signal.aborted ? 'timeout' : 'network' });
       throw new Error(assistedRegistration
-        ? 'Registration status is uncertain. Search the member mobile number in Admin Dashboard before retrying.'
-        : 'Registration status is uncertain. Check your mobile number on the login page before submitting again. If no account exists, retry when your connection is stable.');
+        ? 'Registration status is uncertain. Search the member mobile number in Admin Dashboard before retrying / மீண்டும் முயல்வதற்கு முன் உறுப்பினரைத் தேடவும்.'
+        : 'Registration status is uncertain. Check your mobile number on the login page before retrying / மீண்டும் முயல்வதற்கு முன் உள்நுழைவுப் பக்கத்தில் கைபேசி எண்ணைச் சரிபார்க்கவும்.');
     }
     throw new Error(`Server is unavailable. Please try again. (${url})`);
   }
@@ -92,15 +92,30 @@ async function request(path, options = {}) {
 
   if (!response.ok) {
     if (registration) console.warn('Registration rejected', { status: response.status, code: data?.code || 'http_error' });
+    const invalidField = registration && data?.errors && typeof data.errors === 'object'
+      ? Object.keys(data.errors).find((key) => ['name', 'phoneNumber', 'password', 'dateOfBirth', 'bloodGroup', 'fatherName', 'permanentAddress', 'pincode', 'district', 'profilePhoto', 'consentAccepted', 'verificationToken', 'hasJoinedWhatsAppGroup', 'districtGroupFollowUpAcknowledged'].includes(key.replace(/^.*\./, '').replace(/^./, (letter) => letter.toLowerCase())))
+      : null;
+    let field = invalidField?.replace(/^.*\./, '').replace(/^./, (letter) => letter.toLowerCase());
+    if (registration && !field && response.status === 400) {
+      const message = String(data?.message || '').toLowerCase();
+      field = [['districtGroupFollowUpAcknowledged', /office follow-up/], ['hasJoinedWhatsAppGroup', /join your district whatsapp/], ['district', /district/], ['pincode', /pincode/], ['profilePhoto', /photo|image|upload/], ['dateOfBirth', /date of birth/], ['password', /password/], ['consentAccepted', /consent|rules/], ['aadhaarNumber', /aadhaar|ஆதார்/], ['phoneNumber', /phone|mobile/]].find(([, pattern]) => pattern.test(message))?.[0];
+    }
+    const fieldLabels = { name: 'name / பெயர்', phoneNumber: 'mobile number / கைபேசி எண்', password: 'password / கடவுச்சொல்', dateOfBirth: 'date of birth / பிறந்த தேதி', bloodGroup: 'blood group / இரத்த வகை', fatherName: 'father name / தந்தை பெயர்', permanentAddress: 'address / முகவரி', pincode: 'pincode / அஞ்சல் குறியீடு', district: 'district / மாவட்டம்', profilePhoto: 'photo / புகைப்படம்', consentAccepted: 'consent / ஒப்புதல்', hasJoinedWhatsAppGroup: 'district WhatsApp group / மாவட்ட WhatsApp குழு', districtGroupFollowUpAcknowledged: 'office follow-up / அலுவலகத் தொடர்பு', aadhaarNumber: 'Aadhaar number / ஆதார் எண்', verificationToken: 'OTP / ஒருமுறை கடவுச்சொல்' };
     const fallback = registration
-      ? response.status === 413 ? 'Photo or form upload is too large. Choose a photo under 3 MB and try again.'
-        : response.status === 429 ? 'Too many attempts. Wait a minute before trying again.'
-          : response.status >= 500 ? 'Registration service is unavailable. Check login before trying again.'
-            : 'Please review your registration details and try again.'
+      ? response.status === 413 ? 'Photo or form upload is too large. Choose a photo under 3 MB / 3 MB க்குக் குறைவான புகைப்படத்தைத் தேர்ந்தெடுக்கவும்.'
+        : response.status === 429 ? 'Too many attempts. Wait one minute before retrying / ஒரு நிமிடம் காத்திருந்து மீண்டும் முயலவும்.'
+          : response.status >= 500 ? 'Registration service is unavailable. Check login before retrying / மீண்டும் முயல்வதற்கு முன் உள்நுழைவைச் சரிபார்க்கவும்.'
+            : 'Please review your registration details / பதிவு விவரங்களைச் சரிபார்க்கவும்.'
       : `API request failed for ${url}. Please try again.`;
-    const error = new Error(data?.message || fallback);
+    const safeMessage = registration && data?.code === 'otp_expired'
+      ? 'OTP verification expired. Request and verify a new code / ஒருமுறை கடவுச்சொல் காலாவதியானது. புதிய குறியீட்டைப் பெற்று சரிபார்க்கவும்.'
+      : registration && (response.status >= 500 || response.status === 429 || response.status === 413) ? fallback
+      : registration && field ? `Check ${fieldLabels[field]} and try again.`
+        : data?.message || fallback;
+    const error = new Error(safeMessage);
     error.status = response.status;
     error.code = data?.code;
+    error.field = field;
     throw error;
   }
 
