@@ -93,10 +93,15 @@ public sealed class MongoPrivateUploadIndex(MongoContext mongo) : IPrivateUpload
 
 public sealed class CloudinaryPrivateUploadStorage : IPrivateUploadStorage
 {
+    private static long _downloadCount;
+    private static long _downloadBytes;
+    private static long _uploadCount;
+    private static long _uploadBytes;
     private readonly HttpClient _http;
     private readonly IPrivateUploadIndex _records;
     private readonly string _cloud;
     private readonly ILogger<CloudinaryPrivateUploadStorage> _logger;
+    private readonly bool _bandwidthMonitoring;
 
     public CloudinaryPrivateUploadStorage(HttpClient http, IPrivateUploadIndex records, IConfiguration config,
         ILogger<CloudinaryPrivateUploadStorage>? logger = null)
@@ -104,6 +109,7 @@ public sealed class CloudinaryPrivateUploadStorage : IPrivateUploadStorage
         _http = http;
         _records = records;
         _logger = logger ?? NullLogger<CloudinaryPrivateUploadStorage>.Instance;
+        _bandwidthMonitoring = config.GetValue("BandwidthMonitoring:Enabled", false);
         _cloud = config["Cloudinary:CloudName"]?.Trim() ?? throw new InvalidOperationException("Cloudinary cloud name is required.");
         if (_cloud.Length == 0 || _cloud.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_')))
             throw new InvalidOperationException("Cloudinary cloud name has an invalid format.");
@@ -145,6 +151,14 @@ public sealed class CloudinaryPrivateUploadStorage : IPrivateUploadStorage
         {
             await _records.AddAsync(new PrivateUploadRecord
             { Filename = filename, AssetId = assetId, PublicId = publicId, ResourceType = resource }, cancellationToken);
+            if (_bandwidthMonitoring)
+            {
+                var count = Interlocked.Increment(ref _uploadCount);
+                Interlocked.Add(ref _uploadBytes, file.Length);
+                if (count % 25 == 0)
+                    _logger.LogInformation("Cloudinary upload totals: requests={Requests} fileBytes={Bytes}",
+                        count, Interlocked.Read(ref _uploadBytes));
+            }
             return $"/uploads/{filename}";
         }
         catch
@@ -174,6 +188,14 @@ public sealed class CloudinaryPrivateUploadStorage : IPrivateUploadStorage
         {
             if (output.Length + count > 5 * 1024 * 1024) throw new InvalidOperationException("Private upload exceeds allowed size.");
             await output.WriteAsync(buffer.AsMemory(0, count), cancellationToken);
+        }
+        if (_bandwidthMonitoring)
+        {
+            var downloads = Interlocked.Increment(ref _downloadCount);
+            Interlocked.Add(ref _downloadBytes, output.Length);
+            if (downloads % 25 == 0)
+                _logger.LogInformation("Cloudinary download totals: requests={Requests} fileBytes={Bytes}",
+                    downloads, Interlocked.Read(ref _downloadBytes));
         }
         return new PrivateUpload(output.ToArray(), LocalPrivateUploadStorage.ContentType(filename));
     }

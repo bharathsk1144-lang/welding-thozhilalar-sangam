@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.ResponseCompression;
 using System.Net;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -140,6 +141,14 @@ builder.Services.AddRateLimiter(options =>
 });
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+});
+builder.Services.Configure<BrotliCompressionProviderOptions>(options => options.Level = System.IO.Compression.CompressionLevel.Fastest);
+builder.Services.Configure<GzipCompressionProviderOptions>(options => options.Level = System.IO.Compression.CompressionLevel.Fastest);
 
 var app = builder.Build();
 
@@ -238,6 +247,11 @@ app.Use(async (context, next) =>
 app.UseMiddleware<ErrorHandlingMiddleware>();
 app.UseRouting();
 app.UseCors("ClientApp");
+if (builder.Configuration.GetValue("BandwidthMonitoring:Enabled", builder.Environment.IsDevelopment()))
+    app.UseMiddleware<BandwidthMetricsMiddleware>();
+app.UseResponseCompression();
+if (builder.Configuration.GetValue("BandwidthMonitoring:Enabled", builder.Environment.IsDevelopment()))
+    app.UseMiddleware<UncompressedSizeMiddleware>();
 app.UseRateLimiter();
 // This API has no public webroot assets. Serve uploads only through the authorized
 // controller; a static-file provider could otherwise expose alternate paths.

@@ -84,7 +84,9 @@ public sealed class UserService
             ? Builders<UserRegistration>.Filter.Empty
             : Builders<UserRegistration>.Filter.Eq(u => u.District, district.Trim());
 
-        var users = await _context.Users.Find(filter).SortByDescending(u => u.CreatedAt).ToListAsync();
+        var users = await _context.Users.Find(filter).SortByDescending(u => u.CreatedAt)
+            .Project(u => new { u.Id, u.Name, u.Username, u.PhoneNumber, u.District, u.MemberId,
+                u.CreatedAt, u.Posting, u.ApprovedAt, u.VerificationStatus }).ToListAsync();
 
         var views = users.Select(u => new UserListItemDto(
             u.Id ?? string.Empty,
@@ -94,8 +96,35 @@ public sealed class UserService
             u.District,
             u.MemberId,
             u.CreatedAt,
-            GetIdCardStatus(u)) { Posting = PostingPolicy.Display(u.Posting), ApprovalStatus = GetApprovalStatus(u) }).ToList();
+            u.ApprovedAt.HasValue || u.VerificationStatus == "Verified" ? "Ready" :
+                u.VerificationStatus is "Rejected" or "Correction requested" ? u.VerificationStatus : "Pending")
+        { Posting = PostingPolicy.Display(u.Posting), ApprovalStatus =
+            u.ApprovedAt.HasValue || u.VerificationStatus == "Verified" ? "Approved" :
+                u.VerificationStatus is "Rejected" or "Correction requested" ? u.VerificationStatus : "Pending" }).ToList();
         return await PresentManyAsync(views);
+    }
+
+    public async Task<(IReadOnlyList<UserListItemDto> Items, long Total)> GetUsersPageAsync(string? district, int page)
+    {
+        if (page is < 1 or > 10000) throw new ArgumentException("Invalid page.");
+        var filter = string.IsNullOrWhiteSpace(district)
+            ? Builders<UserRegistration>.Filter.Empty
+            : Builders<UserRegistration>.Filter.Eq(u => u.District, district.Trim());
+        var total = await _context.Users.CountDocumentsAsync(filter);
+        var users = await _context.Users.Find(filter).SortByDescending(u => u.CreatedAt)
+            .Skip((page - 1) * 50).Limit(50)
+            .Project(u => new { u.Id, u.Name, u.Username, u.PhoneNumber, u.District, u.MemberId,
+                u.CreatedAt, u.Posting, u.ApprovedAt, u.VerificationStatus }).ToListAsync();
+        var views = users.Select(u => new UserListItemDto(u.Id ?? string.Empty, u.Name, u.Username,
+            u.PhoneNumber, u.District, u.MemberId, u.CreatedAt,
+            u.ApprovedAt.HasValue || u.VerificationStatus == "Verified" ? "Ready" :
+                u.VerificationStatus is "Rejected" or "Correction requested" ? u.VerificationStatus : "Pending")
+        {
+            Posting = PostingPolicy.Display(u.Posting),
+            ApprovalStatus = u.ApprovedAt.HasValue || u.VerificationStatus == "Verified" ? "Approved" :
+                u.VerificationStatus is "Rejected" or "Correction requested" ? u.VerificationStatus : "Pending"
+        }).ToList();
+        return (await PresentManyAsync(views), total);
     }
 
     public async Task<(IReadOnlyList<UserListItemDto> Items, long Total)> SearchUsersAsync(string query, int page)
@@ -122,10 +151,17 @@ public sealed class UserService
         }
         var total = await _context.Users.CountDocumentsAsync(filter);
         var users = await _context.Users.Find(filter).SortByDescending(u => u.CreatedAt)
-            .Skip((page - 1) * 20).Limit(20).ToListAsync();
+            .Skip((page - 1) * 20).Limit(20)
+            .Project(u => new { u.Id, u.Name, u.Username, u.PhoneNumber, u.District, u.MemberId,
+                u.CreatedAt, u.Posting, u.ApprovedAt, u.VerificationStatus, u.ProfilePhotoPath }).ToListAsync();
         var views = users.Select(u => new UserListItemDto(u.Id ?? "", u.Name, u.Username,
-            u.PhoneNumber, u.District, u.MemberId, u.CreatedAt, GetIdCardStatus(u))
-        { Posting = PostingPolicy.Display(u.Posting), ApprovalStatus = GetApprovalStatus(u), ProfilePhotoPath = u.ProfilePhotoPath }).ToList();
+            u.PhoneNumber, u.District, u.MemberId, u.CreatedAt,
+            u.ApprovedAt.HasValue || u.VerificationStatus == "Verified" ? "Ready" :
+                u.VerificationStatus is "Rejected" or "Correction requested" ? u.VerificationStatus : "Pending")
+        { Posting = PostingPolicy.Display(u.Posting), ApprovalStatus =
+            u.ApprovedAt.HasValue || u.VerificationStatus == "Verified" ? "Approved" :
+                u.VerificationStatus is "Rejected" or "Correction requested" ? u.VerificationStatus : "Pending",
+            ProfilePhotoPath = u.ProfilePhotoPath }).ToList();
         return (await PresentManyAsync(views), total);
     }
 
@@ -139,6 +175,18 @@ public sealed class UserService
         var references = await _context.Users.Find(filter).SortBy(u => u.MemberId)
             .Project(u => new { u.Id, u.MemberId }).ToListAsync();
         return references.Select(u => new ApprovedCardReference(u.Id ?? string.Empty, u.MemberId)).ToList();
+    }
+
+    public async Task<IReadOnlyList<ApprovedCardOption>> GetApprovedCardOptionsAsync(string district)
+    {
+        var filter = Builders<UserRegistration>.Filter.Eq(u => u.District, district) &
+            (Builders<UserRegistration>.Filter.Ne(u => u.ApprovedAt, null) |
+             Builders<UserRegistration>.Filter.Eq(u => u.VerificationStatus, "Verified")) &
+            Builders<UserRegistration>.Filter.Nin(u => u.VerificationStatus, ["Pending", "Rejected", "Correction requested"]) &
+            Builders<UserRegistration>.Filter.Ne(u => u.MemberId, "");
+        var users = await _context.Users.Find(filter).SortBy(u => u.MemberId)
+            .Project(u => new { u.Id, u.MemberId, u.Name }).ToListAsync();
+        return await PresentManyAsync(users.Select(u => new ApprovedCardOption(u.Id ?? string.Empty, u.MemberId, u.Name)).ToList());
     }
 
     public async Task<UserRegistration?> GetByIdAsync(string id)
@@ -359,7 +407,9 @@ public sealed class UserService
         var filter = Builders<UserRegistration>.Filter.Eq(u => u.PaymentStatus, "Pending") &
             Builders<UserRegistration>.Filter.Ne(u => u.PaymentSubmittedAt, null);
 
-        var users = await _context.Users.Find(filter).SortByDescending(u => u.PaymentSubmittedAt).ToListAsync();
+        var users = await _context.Users.Find(filter).SortByDescending(u => u.PaymentSubmittedAt)
+            .Project(u => new { u.Id, u.Name, u.PhoneNumber, u.District, u.CreatedAt, u.PaymentStatus,
+                u.PaymentTransactionId, u.PaymentProofUrl, u.PaymentSubmittedAt }).ToListAsync();
 
         return users.Select(u => new PaymentPendingDto(
             u.Id ?? string.Empty,
@@ -484,11 +534,32 @@ public sealed class UserService
     public async Task<IReadOnlyList<UserListItemDto>> GetPendingApprovalsAsync()
     {
         var users = await _context.Users.Find(u => u.ApprovedAt == null && u.VerificationStatus == "Pending")
-            .SortByDescending(u => u.CreatedAt).ToListAsync();
+            .SortByDescending(u => u.CreatedAt)
+            .Project(u => new { u.Id, u.Name, u.Username, u.PhoneNumber, u.District,
+                u.MemberId, u.CreatedAt, u.Posting, u.ProfilePhotoPath }).ToListAsync();
         return await PresentManyAsync(users.Select(u => new UserListItemDto(u.Id ?? "", u.Name, u.Username,
-            u.PhoneNumber, u.District, u.MemberId, u.CreatedAt, GetIdCardStatus(u)) {
-                Posting = PostingPolicy.Display(u.Posting), ApprovalStatus = GetApprovalStatus(u), ProfilePhotoPath = u.ProfilePhotoPath
+            u.PhoneNumber, u.District, u.MemberId, u.CreatedAt, "Pending") {
+                Posting = PostingPolicy.Display(u.Posting), ApprovalStatus = "Pending", ProfilePhotoPath = u.ProfilePhotoPath
             }).ToList());
+    }
+
+    public async Task<(IReadOnlyList<UserListItemDto> Items, long Total)> GetPendingApprovalsPageAsync(int page)
+    {
+        if (page is < 1 or > 10000) throw new ArgumentException("Invalid page.");
+        var filter = Builders<UserRegistration>.Filter.Eq(u => u.ApprovedAt, null) &
+            Builders<UserRegistration>.Filter.Eq(u => u.VerificationStatus, "Pending");
+        var total = await _context.Users.CountDocumentsAsync(filter);
+        var users = await _context.Users.Find(filter).SortByDescending(u => u.CreatedAt)
+            .Skip((page - 1) * 50).Limit(50)
+            .Project(u => new { u.Id, u.Name, u.Username, u.PhoneNumber, u.District,
+                u.MemberId, u.CreatedAt, u.Posting, u.ProfilePhotoPath }).ToListAsync();
+        var items = users.Select(u => new UserListItemDto(u.Id ?? string.Empty, u.Name, u.Username,
+            u.PhoneNumber, u.District, u.MemberId, u.CreatedAt, "Pending")
+        {
+            Posting = PostingPolicy.Display(u.Posting), ApprovalStatus = "Pending",
+            ProfilePhotoPath = u.ProfilePhotoPath
+        }).ToList();
+        return (await PresentManyAsync(items), total);
     }
 
     public async Task<bool> PhoneNumberExistsAsync(string phoneNumber)

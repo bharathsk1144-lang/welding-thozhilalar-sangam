@@ -472,10 +472,6 @@ public sealed class UsersController : ControllerBase
             {
                 if (!request.HasJoinedWhatsAppGroup) return "Join your district WhatsApp group and confirm it before submitting.";
             }
-            else if (!request.DistrictGroupFollowUpAcknowledged)
-            {
-                return "District group link is unavailable. Confirm office follow-up after review before submitting.";
-            }
         }
 
         if (!string.IsNullOrWhiteSpace(request.AadhaarNumber) && !AadhaarNumberService.IsValid(request.AadhaarNumber.Trim()))

@@ -40,11 +40,6 @@ public sealed class DistrictsController : ControllerBase
         if (!DistrictMemberCode.TryGet(request.Name, out _))
             return BadRequest(new { message = "No member ID code is configured for this district." });
 
-        if (string.IsNullOrWhiteSpace(request.WhatsAppGroupLink))
-        {
-            return BadRequest(new { message = "WhatsApp group link is required." });
-        }
-
         var district = await _districtService.CreateAsync(new District
         {
             Name = request.Name.Trim(),
@@ -70,11 +65,6 @@ public sealed class DistrictsController : ControllerBase
 
         if (!DistrictMemberCode.TryGet(request.Name, out _))
             return BadRequest(new { message = "No member ID code is configured for this district." });
-
-        if (string.IsNullOrWhiteSpace(request.WhatsAppGroupLink))
-        {
-            return BadRequest(new { message = "WhatsApp group link is required." });
-        }
 
         var updated = await _districtService.UpdateAsync(id, request.Name.Trim(), request.WhatsAppGroupLink.Trim());
         return updated ? NoContent() : NotFound(new { message = "District not found." });

@@ -75,6 +75,29 @@ public sealed class AdminController : ControllerBase
     }
 
     [Authorize(Roles = "Admin")]
+    [HttpGet("users/page")]
+    public async Task<IActionResult> UsersPage([FromQuery] string? district, [FromQuery] int page = 1)
+    {
+        try
+        {
+            var (items, total) = await _userService.GetUsersPageAsync(district, page);
+            Response.Headers.CacheControl = "private, no-store";
+            return Ok(new { items, total, page, pageSize = 50 });
+        }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpGet("districts/{district}/approved-id-card-options")]
+    public async Task<IActionResult> ApprovedIdCardOptions(string district, [FromServices] DistrictService districts)
+    {
+        var selected = await districts.GetByNameAsync(district.Trim());
+        if (selected is null) return BadRequest(new { message = "Select a valid district before choosing an ID card." });
+        Response.Headers.CacheControl = "private, no-store";
+        return Ok(await _userService.GetApprovedCardOptionsAsync(selected.Name));
+    }
+
+    [Authorize(Roles = "Admin")]
     [HttpGet("users/search")]
     public async Task<IActionResult> SearchUsers([FromQuery] string? query, [FromQuery] int page = 1)
     {
@@ -235,6 +258,19 @@ public sealed class AdminController : ControllerBase
     [Authorize(Roles = "Admin")]
     [HttpGet("pending-approvals")]
     public async Task<IActionResult> PendingApprovals() => Ok(await _userService.GetPendingApprovalsAsync());
+
+    [Authorize(Roles = "Admin")]
+    [HttpGet("pending-approvals/page")]
+    public async Task<IActionResult> PendingApprovalsPage([FromQuery] int page = 1)
+    {
+        try
+        {
+            var (items, total) = await _userService.GetPendingApprovalsPageAsync(page);
+            Response.Headers.CacheControl = "private, no-store";
+            return Ok(new { items, total, page, pageSize = 50 });
+        }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+    }
 
     public sealed record ApprovalDecisionRequest(string Decision, string? Note);
 

@@ -331,6 +331,23 @@ try
             summary["configuredDistricts"]!.GetValue<long>() == 38 && statsResponse.Headers.CacheControl?.NoStore == true,
             "statistics contain only database aggregate counts with no-store");
     }
+    using (var plain = await http.GetAsync("/api/website-content"))
+    using (var compressedRequest = new HttpRequestMessage(HttpMethod.Get, "/api/website-content"))
+    {
+        compressedRequest.Headers.AcceptEncoding.ParseAdd("br");
+        using var compressed = await http.SendAsync(compressedRequest);
+        var plainBytes = await plain.Content.ReadAsByteArrayAsync();
+        var compressedBytes = await compressed.Content.ReadAsByteArrayAsync();
+        Check(compressed.StatusCode == HttpStatusCode.OK &&
+            compressed.Content.Headers.ContentEncoding.Contains("br") &&
+            compressedBytes.Length < plainBytes.Length,
+            "public JSON is Brotli-compressed for an Accept-Encoding request");
+        using var stream = new System.IO.Compression.BrotliStream(new MemoryStream(compressedBytes), System.IO.Compression.CompressionMode.Decompress);
+        using var restored = new MemoryStream();
+        await stream.CopyToAsync(restored);
+        Check(restored.ToArray().SequenceEqual(plainBytes), "compressed response preserves the JSON contract");
+        Console.WriteLine($"MEASURE isolated website-content: identity={plainBytes.Length} bytes, br={compressedBytes.Length} bytes");
+    }
     var withoutTestExclusion = new PublicStatisticsService(context, Options.Create(new PublicStatisticsSettings { ClassificationReviewed = true }));
     Check((await withoutTestExclusion.GetAsync(default)).TotalRegisteredMembers == beforeRegistrationStatistics.TotalRegisteredMembers + 1,
         "explicit test-account ID excluded from public count without changing admin records");
@@ -419,6 +436,16 @@ try
         Check((await GetWithToken(route, memberToken)).StatusCode == HttpStatusCode.Forbidden, "member token cannot access admin route " + route);
     var admin = await Post("/api/admin/login", new { username = "test-admin", password = "IsolatedAdmin@123" }, HttpStatusCode.OK, "admin login preserved");
     var adminToken = admin["token"]!.GetValue<string>();
+    Check((await GetWithToken("/api/admin/users/page?page=1", null)).StatusCode == HttpStatusCode.Unauthorized &&
+        (await GetWithToken("/api/admin/users/page?page=1", memberToken)).StatusCode == HttpStatusCode.Forbidden,
+        "paged admin list retains admin authorization");
+    var pagedUsers = await Json(await GetWithToken("/api/admin/users/page?page=1", adminToken),
+        HttpStatusCode.OK, "admin member list page available");
+    Check(pagedUsers["pageSize"]!.GetValue<int>() == 50 && pagedUsers["items"]!.AsArray().Count <= 50 &&
+        pagedUsers["total"]!.GetValue<long>() >= pagedUsers["items"]!.AsArray().Count,
+        "paged admin member list has a bounded compatible item shape");
+    Check((await GetWithToken("/api/admin/pending-approvals/page?page=1", memberToken)).StatusCode == HttpStatusCode.Forbidden,
+        "paged pending approvals retain admin authorization");
     async Task<HttpResponseMessage> AssistedRegistration(string? bearer, string phone, string method = "Admin offline", string reason = "Member confirmed this number in person", string posting = "MEMBER", string verificationToken = "")
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/users/admin-assisted-register");
@@ -658,6 +685,16 @@ try
         "approved-only district batch");
     Check(eligibleBatch["count"]!.GetValue<int>() == 1 && eligibleBatch["cards"]!.AsArray().Single()!["id"]!.GetValue<string>() == batchMember.Id,
         "pending and rejected members are excluded from district ZIP eligibility");
+    var optionsRoute = "/api/admin/districts/Ariyalur/approved-id-card-options";
+    Check((await GetWithToken(optionsRoute, null)).StatusCode == HttpStatusCode.Unauthorized &&
+        (await GetWithToken(optionsRoute, memberToken)).StatusCode == HttpStatusCode.Forbidden,
+        "compact ID card selector retains admin authorization");
+    var cardOptions = await GetWithToken(optionsRoute, adminToken);
+    var optionItems = JsonNode.Parse(await cardOptions.Content.ReadAsStringAsync())!.AsArray();
+    Check(cardOptions.StatusCode == HttpStatusCode.OK && optionItems.Count == 1 &&
+        optionItems[0]!["id"]!.GetValue<string>() == batchMember.Id &&
+        optionItems[0]!["name"]!.GetValue<string>() == batchMember.Name,
+        "compact ID card selector includes approved members only");
     var largeBatchMembers = Enumerable.Range(0, 50).Select(index =>
     {
         var member = Seed($"9891234{index:D3}", $"WTS-CBE-{index + 1000:D4}");
@@ -712,6 +749,8 @@ try
     }
     var list = await GetWithToken("/api/users", adminToken);
     Check(list.IsSuccessStatusCode && !(await list.Content.ReadAsStringAsync()).Contains("passwordHash"), "TC13: admin user list");
+    var pagedList = await GetWithToken("/api/admin/users/page?page=1", adminToken);
+    Console.WriteLine($"MEASURE isolated admin member list: legacy={((await list.Content.ReadAsByteArrayAsync()).Length)} bytes, firstPage={((await pagedList.Content.ReadAsByteArrayAsync()).Length)} bytes");
     var export = await GetWithToken("/api/admin/users/export", adminToken);
     Check(export.IsSuccessStatusCode && export.Content.Headers.ContentType!.MediaType == "text/csv" &&
         (await export.Content.ReadAsStringAsync()).Contains("WTS-2024-LEGACY"), "TC13: Excel-compatible export preserves member IDs");
@@ -825,10 +864,18 @@ try
         var options = await Json(await disabledHttp.GetAsync("/api/auth/registration-options"), HttpStatusCode.OK,
             "disabled registration options");
         Check(options["otpEnabled"]!.GetValue<bool>() == false, "backend publishes disabled registration OTP mode");
-        await Json(await disabledHttp.PostAsync("/api/users/register", Registration("9876543297", joinedGroup: false, officeFollowUp: false, district: "Coimbatore")),
-            HttpStatusCode.BadRequest, "missing district group link requires explicit office follow-up acknowledgement");
+        var noGroupRegistration = await Json(await disabledHttp.PostAsync("/api/users/register", Registration("9876543268", joinedGroup: false, officeFollowUp: false, district: "Coimbatore")),
+            HttpStatusCode.OK, "missing district group link permits registration without an extra acknowledgement");
+        var noGroupMember = await users.Find(u => u.Id == noGroupRegistration["userId"]!.GetValue<string>()).SingleAsync();
+        Check(noGroupMember.DistrictWhatsAppFollowUpRequired && noGroupMember.VerificationStatus == "Pending",
+            "missing group link records office follow-up and leaves member pending approval");
         await Json(await disabledHttp.PostAsync("/api/users/register", Registration("9876543297", joinedGroup: false, officeFollowUp: true)),
             HttpStatusCode.BadRequest, "configured district link still requires joined-group acknowledgement");
+        var joinedRegistration = await Json(await disabledHttp.PostAsync("/api/users/register", Registration("9876543267", joinedGroup: true, officeFollowUp: false)),
+            HttpStatusCode.OK, "configured district link accepts a joined member");
+        var joinedMember = await users.Find(u => u.Id == joinedRegistration["userId"]!.GetValue<string>()).SingleAsync();
+        Check(!joinedMember.DistrictWhatsAppFollowUpRequired && joinedMember.VerificationStatus == "Pending",
+            "configured group submission remains pending approval without office follow-up");
         await Json(await disabledHttp.PostAsJsonAsync("/api/auth/send-otp", new { phoneNumber = "9876543270" }),
             HttpStatusCode.Conflict, "disabled registration cannot send OTP");
         await Json(await disabledHttp.PostAsJsonAsync("/api/otp/verify", new { phoneNumber = "9876543270", otp = "123456" }),
