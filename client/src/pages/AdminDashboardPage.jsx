@@ -19,8 +19,15 @@ export default function AdminDashboardPage() {
   const [preview, setPreview] = useState(null);
   const [dashboard, setDashboard] = useState({ totalUsers: 0, paymentPendingUsers: 0, pendingApprovalCount: 0, districtCounts: [] });
   const [pendingApprovals, setPendingApprovals] = useState([]);
+  const [pendingPage, setPendingPage] = useState(1);
+  const [pendingTotal, setPendingTotal] = useState(0);
   const [districts, setDistricts] = useState([]);
   const [users, setUsers] = useState([]);
+  const [userPage, setUserPage] = useState(1);
+  const [userTotal, setUserTotal] = useState(0);
+  const [districtApproved, setDistrictApproved] = useState([]);
+  const listRequest = useRef(0);
+  const didLoad = useRef(false);
   const [districtFilter, setDistrictFilter] = useState('');
   const [newDistrict, setNewDistrict] = useState({ name: '', whatsAppGroupLink: '' });
   const [message, setMessage] = useState('');
@@ -33,26 +40,32 @@ export default function AdminDashboardPage() {
   const [searchState, setSearchState] = useState({ items: [], total: 0, loading: false, error: '' });
   const bulkController = useRef(null);
   const readyCards = users.filter((user) => user.idCardStatus === 'Ready').length;
-  const districtApproved = districtFilter ? users.filter((user) => user.idCardStatus === 'Ready' && user.memberId) : [];
 
   const countMap = useMemo(
     () => Object.fromEntries(dashboard.districtCounts.map((item) => [item.district, item.count])),
     [dashboard.districtCounts]
   );
 
-  async function loadData(filter = districtFilter) {
+  async function loadData(filter = districtFilter, page = userPage, approvalsPage = pendingPage) {
+    const requestId = ++listRequest.current;
     setPendingLoading(true);
     try {
-    const [dashboardResult, districtsResult, usersResult, pendingResult] = await Promise.all([
+    const [dashboardResult, districtsResult, usersResult, pendingResult, approvedResult] = await Promise.all([
       api.dashboard(),
       api.getDistricts(),
-      api.adminUsers(filter),
-      api.adminPendingApprovals()
+      api.adminUsersPage(filter, page),
+      api.adminPendingApprovalsPage(approvalsPage),
+      filter ? api.approvedIdCardOptions(filter) : Promise.resolve([])
     ]);
     setDashboard(dashboardResult);
     setDistricts(districtsResult);
-    setUsers(usersResult);
-    setPendingApprovals(pendingResult);
+    if (listRequest.current === requestId) {
+      setUsers(usersResult.items);
+      setUserTotal(usersResult.total);
+      setDistrictApproved(approvedResult);
+    }
+    setPendingApprovals(pendingResult.items);
+    setPendingTotal(pendingResult.total);
     } finally { setPendingLoading(false); }
   }
 
@@ -68,7 +81,8 @@ export default function AdminDashboardPage() {
       await api.decideMemberApproval(id, decision, note);
       setPendingApprovals((current) => current.filter((member) => member.id !== id));
       setDashboard((current) => ({ ...current, pendingApprovalCount: Math.max(0, current.pendingApprovalCount - 1) }));
-      await loadData();
+      setPendingPage(1);
+      await loadData(districtFilter, userPage, 1);
       setMessage(`Member approval status: ${decision}.`);
     } catch (err) { setError(err.message); }
     finally { decisionLocks.current.delete(id); setBusyDecisions((current) => current.filter((value) => value !== id)); }
@@ -100,7 +114,8 @@ export default function AdminDashboardPage() {
       await api.decideMemberApproval(id, decision, note);
       const card = await api.idCard(id);
       setPreview((current) => current?.id === id ? { id, card, loading: false, busy: false, error: '' } : current);
-      await loadData();
+      setPendingPage(1);
+      await loadData(districtFilter, userPage, 1);
       setMessage(`Member approval status: ${decision}. The ID card preview and user list are updated.`);
     } catch (err) {
       setPreview((current) => current?.id === id ? { ...current, busy: false, error: err.message } : current);
@@ -110,6 +125,8 @@ export default function AdminDashboardPage() {
   }
 
   useEffect(() => {
+    if (didLoad.current) return;
+    didLoad.current = true;
     loadData().catch((err) => setError(err.message));
   }, []);
 
@@ -147,14 +164,50 @@ export default function AdminDashboardPage() {
 
   async function handleFilterChange(event) {
     const value = event.target.value;
+    const requestId = ++listRequest.current;
     setDistrictFilter(value);
+    setUserPage(1);
     setSelectedCardId('');
+    setDistrictApproved([]);
+    setUsers([]);
+    setUserTotal(0);
     setError('');
     try {
-      setUsers(await api.adminUsers(value));
+      const [result, approved] = await Promise.all([
+        api.adminUsersPage(value, 1),
+        value ? api.approvedIdCardOptions(value) : Promise.resolve([])
+      ]);
+      if (listRequest.current !== requestId) return;
+      setUsers(result.items);
+      setUserTotal(result.total);
+      setDistrictApproved(approved);
     } catch (err) {
-      setError(err.message);
+      if (listRequest.current === requestId) setError(err.message);
     }
+  }
+
+  async function changeUserPage(page) {
+    const requestId = ++listRequest.current;
+    setError('');
+    try {
+      const result = await api.adminUsersPage(districtFilter, page);
+      if (listRequest.current !== requestId) return;
+      setUsers(result.items);
+      setUserTotal(result.total);
+      setUserPage(page);
+    } catch (err) {
+      if (listRequest.current === requestId) setError(err.message);
+    }
+  }
+
+  async function changePendingPage(page) {
+    setError('');
+    try {
+      const result = await api.adminPendingApprovalsPage(page);
+      setPendingApprovals(result.items);
+      setPendingTotal(result.total);
+      setPendingPage(page);
+    } catch (err) { setError(err.message); }
   }
 
   async function downloadDistrictCards() {
@@ -261,7 +314,7 @@ export default function AdminDashboardPage() {
             <small>All submitted registrations</small>
           </div>
           <div className="stat-card">
-            <span>ID Cards Ready</span>
+            <span>ID Cards Ready on Page</span>
             <strong>{readyCards}</strong>
             <small>Visible member ID cards</small>
           </div>
@@ -277,7 +330,7 @@ export default function AdminDashboardPage() {
           </div>
           <div className="stat-card">
             <span>Visible Users</span>
-            <strong>{users.length}</strong>
+            <strong>{userTotal}</strong>
             <small>{districtLabel(districtFilter) || 'All districts'}</small>
           </div>
           {dashboard.districtCounts.slice(0, 5).map((item) => (
@@ -304,6 +357,11 @@ export default function AdminDashboardPage() {
             </article>)}
             {!pendingLoading && pendingApprovals.length === 0 && <p className="empty">No pending registrations.</p>}
           </div>
+          {pendingTotal > 50 && <nav className="member-search__pages" aria-label="Pending registration pages">
+            <button type="button" disabled={pendingPage === 1} onClick={() => changePendingPage(pendingPage - 1)}>Previous</button>
+            <span>Page {pendingPage} of {Math.ceil(pendingTotal / 50)}</span>
+            <button type="button" disabled={pendingPage * 50 >= pendingTotal} onClick={() => changePendingPage(pendingPage + 1)}>Next</button>
+          </nav>}
         </section>
 
         <section className="panel data-panel">
@@ -336,7 +394,7 @@ export default function AdminDashboardPage() {
             {memberSearch.trim().length >= 2 && !searchState.loading && !searchState.error && <>
               <p role="status">{searchState.total} matching members</p>
               <div className="member-search__results">{searchState.items.map((member) => <article key={member.id} className="member-search__row">
-                <ProtectedImage path={member.profilePhotoPath} ownerId={member.id} adminOnly alt={`${member.name} passport photo`} className="pending-avatar" />
+                <ProtectedImage path={member.profilePhotoPath} ownerId={member.id} adminOnly lazy alt={`${member.name} passport photo`} className="pending-avatar" />
                 <div><strong>{member.name}</strong><span>{member.phoneNumber} · {memberIdDisplay(member)}</span></div>
                 <div>{districtLabel(member.district)} · {member.posting || 'MEMBER'}<span>{member.approvalStatus}</span></div>
                 <Link to={`/admin/users/${member.id}`}>View</Link><button type="button" onClick={() => openPreview(member.id)}>Preview ID Card</button>
@@ -391,6 +449,11 @@ export default function AdminDashboardPage() {
               </tbody>
             </table>
           </div>
+          {userTotal > 50 && <nav className="member-search__pages" aria-label="Member list pages">
+            <button type="button" disabled={userPage === 1} onClick={() => changeUserPage(userPage - 1)}>Previous</button>
+            <span>Page {userPage} of {Math.ceil(userTotal / 50)}</span>
+            <button type="button" disabled={userPage * 50 >= userTotal} onClick={() => changeUserPage(userPage + 1)}>Next</button>
+          </nav>}
         </section>
         {preview && <div className="quick-card-backdrop" onClick={(event) => { if (event.target === event.currentTarget) closePreview(); }}>
           <section className="quick-card-dialog" role="dialog" aria-modal="true" aria-label="Admin ID Card preview">

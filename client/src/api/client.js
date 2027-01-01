@@ -52,7 +52,33 @@ export async function downloadPrivateDocument(path) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+const publicCache = new Map();
+let publicCacheVersion = 0;
+const publicPaths = new Set(['/districts', '/website-content', '/about-members', '/district-officers']);
+
 async function request(path, options = {}) {
+  const method = options.method || 'GET';
+  const cacheable = method === 'GET' && !options.signal && !options.headers &&
+    !localStorage.getItem('adminToken') &&
+    (publicPaths.has(path) || path.startsWith('/district-content/posts?'));
+  if (cacheable) {
+    const entry = publicCache.get(path);
+    if (entry?.expires > Date.now()) return entry.data;
+    if (entry?.promise) return entry.promise;
+    const version = publicCacheVersion;
+    const promise = requestUncached(path, options).then((data) => {
+      if (version === publicCacheVersion) publicCache.set(path, { data, expires: Date.now() + 60_000 });
+      return data;
+    }).catch((error) => { if (version === publicCacheVersion) publicCache.delete(path); throw error; });
+    publicCache.set(path, { promise });
+    return promise;
+  }
+  const result = await requestUncached(path, options);
+  if (method !== 'GET') { publicCacheVersion++; publicCache.clear(); }
+  return result;
+}
+
+async function requestUncached(path, options = {}) {
   const url = `${API_BASE_URL}${path}`;
   let response;
   const assistedRegistration = path === '/users/admin-assisted-register';
@@ -184,6 +210,8 @@ export const api = {
   dashboard: () => request('/dashboard/summary'),
   adminUsers: (district) =>
     district ? request(`/users/by-district/${encodeURIComponent(district)}`) : request('/users'),
+  adminUsersPage: (district = '', page = 1) => request(`/admin/users/page?district=${encodeURIComponent(district)}&page=${page}`, { cache: 'no-store' }),
+  approvedIdCardOptions: (district) => request(`/admin/districts/${encodeURIComponent(district)}/approved-id-card-options`, { cache: 'no-store' }),
   adminSearchUsers: (query, page, signal) => request(`/admin/users/search?query=${encodeURIComponent(query)}&page=${page}`, { signal, cache: 'no-store' }),
   publicDistrictPosts: (district = '', page = 1) => request(`/district-content/posts?district=${encodeURIComponent(district)}&page=${page}`),
   publicDistrictOfficers: () => request('/district-officers'),
@@ -210,6 +238,7 @@ export const api = {
   adminReplacePhoto: (id, photo) => { const body = new FormData(); body.append('photo', photo); return request(`/admin/users/${encodeURIComponent(id)}/profile-photo`, { method: 'POST', body }); },
   adminReviewDocument: (id, details) => request(`/admin/users/${encodeURIComponent(id)}/document-review`, { method: 'PUT', body: JSON.stringify(details) }),
   adminPendingApprovals: () => request('/admin/pending-approvals'),
+  adminPendingApprovalsPage: (page = 1) => request(`/admin/pending-approvals/page?page=${page}`, { cache: 'no-store' }),
   decideMemberApproval: (id, decision, note = '') => request(`/admin/users/${encodeURIComponent(id)}/approval-decision`, { method: 'PUT', body: JSON.stringify({ decision, note }) }),
   setMemberApproval: (id, approved) => request(`/admin/users/${id}/approval`, { method: 'PUT', body: JSON.stringify({ approved }) }),
   pendingPayments: () => request('/payments/pending'),

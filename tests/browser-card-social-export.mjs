@@ -392,6 +392,8 @@ try {
     }
     const screenshot = await command('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
     await writeFile(path.join(output, 'preview.png'), Buffer.from(screenshot.data, 'base64'));
+    // Exercise both PNG fallback and PDF download from the mobile viewport.
+    await command('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await command('Network.setBlockedURLs', { urls: ['*jspdf*'] });
     await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Download ID Card').click()");
     await until(async () => (await readdir(output)).filter(name => /-(FRONT|BACK)\.png$/.test(name)).length === 2, 'separate PNG fallback');
@@ -449,6 +451,7 @@ try {
         'bulk PDF preserves CR80 physical size');
       console.log('PASS synthetic admin bulk ZIP: approved card, both CR80 pages, no festival artwork');
     }
+    await command('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1100, deviceScaleFactor: 1, mobile: false });
     if (mode === 'missing-addresses') {
       await command('Page.navigate', { url: `${origin}/register` });
       await until(() => evaluate("document.querySelector('.form-panel form') !== null"), 'registration form');

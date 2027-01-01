@@ -28,7 +28,7 @@ test('aggregate fetch distinguishes real zero, omits credentials, and rejects AP
 test('mount, registration, focus, page return and cross-tab refresh fetch changed aggregates; dispose stops updates', async () => {
   const target = new EventTarget(), states = [];
   let members = 0, requests = 0;
-  const subscription = observeStatistics({ target, onChange: state => states.push(state), load: async () => {
+  const subscription = observeStatistics({ target, minRefreshMs: 0, onChange: state => states.push(state), load: async () => {
     requests++; return { totalRegisteredMembers: members, configuredDistricts: 38 };
   } });
   await tick(); assert.equal(states.at(-1).data.totalRegisteredMembers, 0);
@@ -42,6 +42,32 @@ test('mount, registration, focus, page return and cross-tab refresh fetch change
   const unrelated = new Event('storage'); Object.defineProperty(unrelated, 'key', { value: 'adminToken' });
   target.dispatchEvent(unrelated); await tick(); assert.equal(requests, 5);
   subscription.dispose(); target.dispatchEvent(new Event('focus')); await tick(); assert.equal(requests, 5);
+});
+
+test('focus and page return do not repeat a recent successful statistics request', async () => {
+  const target = new EventTarget(); let requests = 0;
+  const subscription = observeStatistics({ target, onChange() {}, load: async () => {
+    requests++; return { totalRegisteredMembers: 1, configuredDistricts: 38 };
+  } });
+  await tick();
+  target.dispatchEvent(new Event('focus'));
+  target.dispatchEvent(new Event('pageshow'));
+  await tick();
+  assert.equal(requests, 1);
+  subscription.dispose();
+});
+
+test('focus and page return do not restart an in-flight statistics request', async () => {
+  const target = new EventTarget(); let requests = 0, finish;
+  const subscription = observeStatistics({ target, onChange() {}, load: () => {
+    requests++; return new Promise(resolve => { finish = resolve; });
+  } });
+  target.dispatchEvent(new Event('focus'));
+  target.dispatchEvent(new Event('pageshow'));
+  assert.equal(requests, 1);
+  finish({ totalRegisteredMembers: 1, configuredDistricts: 38 });
+  await tick();
+  subscription.dispose();
 });
 
 test('API errors never turn into zero; manual retry recovers', async () => {

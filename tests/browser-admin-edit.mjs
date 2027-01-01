@@ -65,12 +65,12 @@ try {
     const message = JSON.parse(data);
     if (!message.id || !pending.has(message.id)) return;
     const item = pending.get(message.id); pending.delete(message.id); clearTimeout(item.timer);
-    message.error ? item.reject(new Error(message.error.message)) : item.resolve(message.result);
+    message.error ? item.reject(new Error(`${item.method}: ${message.error.message}${item.expression ? ` (${item.expression.slice(0, 160)})` : ''}`)) : item.resolve(message.result);
   };
   const command = (method, params = {}) => new Promise((resolve, reject) => {
     const id = ++sequence;
     const timer = setTimeout(() => { pending.delete(id); reject(new Error(`Browser timeout: ${method}`)); }, 45000);
-    pending.set(id, { resolve, reject, timer });
+    pending.set(id, { resolve, reject, timer, method, expression: params.expression });
     socket.send(JSON.stringify({ id, method, params }));
   });
   const evaluate = async expression => {
@@ -186,12 +186,23 @@ try {
       const field = form.elements.namedItem(name); field.value = value; field.dispatchEvent(new Event('change', { bubbles: true }));
     }
   })()`);
-  assert.ok(await evaluate("document.querySelector('[name=districtGroupFollowUpAcknowledged]')?.required && !document.querySelector('[name=hasJoinedWhatsAppGroup]')"),
-    'placeholder district link presents office follow-up instead of false joined claim');
+  await evaluate("(() => { const field = document.querySelector('.registration-form [name=district]'); field.value = 'Chennai'; field.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await until(() => evaluate("document.querySelector('[name=hasJoinedWhatsAppGroup]')?.required === true"), 'configured district join confirmation');
+  assert.ok(await evaluate("document.querySelector('.whatsapp-box a[href^=\"https://chat.whatsapp.com/\"]') !== null"),
+    'configured district shows its join link');
+  await evaluate("document.querySelector('[name=hasJoinedWhatsAppGroup]').click()");
+  await evaluate("(() => { const field = document.querySelector('.registration-form [name=district]'); field.value = 'Coimbatore'; field.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await until(() => evaluate("document.querySelector('.whatsapp-box [role=status]') !== null"), 'missing-link district follow-up');
+  await evaluate("(() => { const field = document.querySelector('.registration-form [name=district]'); field.value = 'Chennai'; field.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await until(() => evaluate("document.querySelector('[name=hasJoinedWhatsAppGroup]')?.checked === false"), 'district change clears previous joined claim');
+  await evaluate("(() => { const field = document.querySelector('.registration-form [name=district]'); field.value = 'Coimbatore'; field.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  await until(() => evaluate("document.querySelector('.whatsapp-box [role=status]') !== null"), 'missing-link district restored');
+  assert.ok(await evaluate("!document.querySelector('[name=districtGroupFollowUpAcknowledged], [name=hasJoinedWhatsAppGroup]') && document.querySelector('.whatsapp-box [role=status]') !== null"),
+    'placeholder district link presents office follow-up without another required step');
   await evaluate("document.querySelector('.registration-form').requestSubmit()");
   await until(() => evaluate("document.querySelector('.registration-field-error')?.textContent.toLowerCase().includes('check')"), 'public required field feedback');
   assert.equal(await evaluate("document.querySelector('.registration-form button.primary').disabled"), false, 'submit remains usable after validation error');
-  await evaluate("document.querySelector('[name=districtGroupFollowUpAcknowledged]').click(); document.querySelector('[name=consentAccepted]').click()");
+  await evaluate("document.querySelector('[name=consentAccepted]').click()");
   const publicDoc = (await command('DOM.getDocument')).root.nodeId;
   const publicPhoto = (await command('DOM.querySelector', { nodeId: publicDoc, selector: '.registration-form input[name=profilePhoto]' })).nodeId;
   await command('DOM.setFileInputFiles', { nodeId: publicPhoto, files: [path.join(fixture.root, 'tests', 'fixtures', 'synthetic-passport.png')] });
@@ -255,7 +266,13 @@ try {
   console.log('PASS approved quick preview has VERIFIED badge and no draft watermark');
   console.log('PASS admin pending notification and in-app approval');
   const memberLink = `a[href="/admin/users/${fixture.userId}"]`;
-  await until(() => evaluate(`document.querySelector(${JSON.stringify(memberLink)}) !== null`), 'synthetic member in Admin Users');
+  // The dashboard list is paged. Locate this fixture through the existing search UI.
+  await evaluate(`(() => {
+    const field = document.querySelector('#admin-member-search');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '9876543260');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await until(() => evaluate(`document.querySelector('.member-search__results ${memberLink}') !== null`), 'synthetic member in Admin Users search');
   await evaluate(`document.querySelector(${JSON.stringify(memberLink)}).click()`);
   await until(() => evaluate("document.querySelector('.details-panel h1')?.textContent === 'Corrected synthetic member'"), 'member View');
   assert.ok(await evaluate("document.querySelector('.details-panel')?.textContent.includes('•••• •••• 0124')"), 'admin View shows masked Aadhaar number');
@@ -339,9 +356,15 @@ try {
   console.log('PASS updated card two-page PDF export');
 
   await evaluate("document.querySelector('.back-link').click()");
-  await until(() => evaluate(`document.querySelector(${JSON.stringify(memberLink)}) !== null`), 'refreshed Admin User List');
-  assert.equal(await evaluate(`document.querySelector(${JSON.stringify(memberLink)}).closest('tr').querySelector('td').textContent`), 'Browser Edited Synthetic Member');
-  await evaluate(`document.querySelector(${JSON.stringify(memberLink)}).closest('tr').querySelector('button').click()`);
+  await until(() => evaluate("document.querySelector('#admin-member-search') !== null"), 'returned Admin User List');
+  await evaluate(`(() => {
+    const field = document.querySelector('#admin-member-search');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '9876543261');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await until(() => evaluate(`document.querySelector('.member-search__results ${memberLink}') !== null`), 'refreshed Admin User search');
+  assert.equal(await evaluate(`document.querySelector('.member-search__results ${memberLink}').closest('article').querySelector('strong').textContent`), 'Browser Edited Synthetic Member');
+  await evaluate(`document.querySelector('.member-search__results ${memberLink}').closest('article').querySelector('button').click()`);
   await until(() => evaluate("document.querySelector('.quick-card-dialog .pass-name dd')?.textContent === 'Browser Edited Synthetic Member'"), 'quick preview after edit');
   await evaluate("[...document.querySelectorAll('.quick-card-actions button')].find(button => button.textContent.trim() === 'Edit').click()");
   await until(() => evaluate("document.querySelector('.registration-form input[name=posting]') !== null"), 'quick preview opens existing edit form');
@@ -359,7 +382,13 @@ try {
     const state = await evaluate("({ path: location.pathname, error: document.querySelector('.notice.error')?.textContent, address: document.querySelector('.quick-card-dialog .pass-address dd')?.textContent, form: !!document.querySelector('.registration-form') })");
     throw new Error(`${error.message}; browser state: ${JSON.stringify(state)}`);
   });
-  assert.equal(await evaluate(`document.querySelector(${JSON.stringify(memberLink)}).closest('tr').querySelector('td').textContent`), 'Browser Edited Synthetic Member');
+  await evaluate(`(() => {
+    const field = document.querySelector('#admin-member-search');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, '9876543261');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  await until(() => evaluate(`document.querySelector('.member-search__results ${memberLink}') !== null`), 'member search after quick preview edit');
+  assert.equal(await evaluate(`document.querySelector('.member-search__results ${memberLink}').closest('article').querySelector('strong').textContent`), 'Browser Edited Synthetic Member');
   await evaluate("[...document.querySelectorAll('.quick-card-actions button')].find(button => button.textContent.trim() === 'Close').click()");
   console.log('PASS quick preview Edit returns to refreshed card and User List');
   await command('Page.navigate', { url: `${origin}/admin/website-content` });

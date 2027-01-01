@@ -33,7 +33,6 @@ const emptyForm = {
   aadhaarNumber: '',
   profilePhoto: null,
   hasJoinedWhatsAppGroup: false,
-  districtGroupFollowUpAcknowledged: false,
   consentAccepted: false
 };
 
@@ -201,7 +200,7 @@ export default function RegistrationPage() {
     setForm((current) => ({
       ...current,
       [name]: type === 'checkbox' ? checked : type === 'file' ? files[0] : name === 'dateOfBirth' ? formatDobInput(value) : value,
-      ...(name === 'district' ? { hasJoinedWhatsAppGroup: false, districtGroupFollowUpAcknowledged: false } : {})
+      ...(name === 'district' ? { hasJoinedWhatsAppGroup: false } : {})
     }));
   }
 
@@ -263,11 +262,6 @@ export default function RegistrationPage() {
       showIssue('hasJoinedWhatsAppGroup', 'Join your district WhatsApp group and confirm it here / மாவட்ட WhatsApp குழுவில் சேர்ந்து உறுதிப்படுத்தவும்.');
       return;
     }
-    if (!whatsAppLinkReady && !form.districtGroupFollowUpAcknowledged) {
-      showIssue('districtGroupFollowUpAcknowledged', 'The district group link is unavailable. Confirm that the Sangam office may follow up after review / மாவட்டக் குழு இணைப்பு கிடைக்கவில்லை. பரிசீலனைக்குப் பிறகு சங்க அலுவலகம் தொடர்புகொள்வதை உறுதிப்படுத்தவும்.');
-      return;
-    }
-
     if (!form.consentAccepted) {
       showIssue('consentAccepted', 'Accept the association rules / சங்கத்தின் விதிமுறைகளைப் படித்து ஒப்புக்கொள்ளவும்.');
       return;
@@ -576,12 +570,8 @@ export default function RegistrationPage() {
                       onChange={updateForm}
                     />
                     <span>I have joined the WhatsApp group / நான் WhatsApp குழுவில் சேர்ந்துவிட்டேன்</span>
-                  </label> : <label className="check-row">
-                    <input required type="checkbox" name="districtGroupFollowUpAcknowledged" checked={form.districtGroupFollowUpAcknowledged} onChange={updateForm} />
-                    <span>I understand the Sangam office will provide district group access after review / பரிசீலனைக்குப் பிறகு சங்க அலுவலகம் மாவட்டக் குழு இணைப்பை வழங்கும் என்பதை அறிந்தேன்</span>
-                  </label>}
+                  </label> : null}
                   {fieldIssue('hasJoinedWhatsAppGroup')}
-                  {fieldIssue('districtGroupFollowUpAcknowledged')}
                 </div>
               )}
 
